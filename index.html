@@ -402,41 +402,212 @@ function money(n){n=num(n);return (n<0?'-$':'$')+Math.abs(n).toLocaleString('en-
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function lsGet(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){alert('儲存失敗：'+e.message);}}
-/* ===== 雲端同步（Supabase）===== */
+/* ===== 雲端同步 + 登入（Supabase）===== */
 var SB_URL='https://vugetcgmzdvzpghkqntl.supabase.co';
 var SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ1Z2V0Y2dtemR2enBnaGtxbnRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzQ5MjAsImV4cCI6MjExMjgxMDkyMH0.TEa5wr0QNxFGEyw6lUPmwZ9YJe12Xc39Mr3LhwnXOmk';
 var SB_KEYS=['midas_live_drafts','midas_live_sessions','midas_live_goods','midas_live_tiers','midas_live_stock'];
-function sbPull(){
+var SB_ADMINS=['peterlau1221@gmail.com'];
+var SB_AUTH_KEY='midas_live_auth';
+var SB_OWNER_KEY='midas_live_owner';
+var SB_OTHER_KEY='midas_live_other_keys';
+function sbIsAdmin(email){return SB_ADMINS.indexOf(String(email||'').toLowerCase())>=0;}
+function sbSession(){
+  try{var a=JSON.parse(localStorage.getItem(SB_AUTH_KEY)||'null');
+    return (a&&a.access_token&&a.user&&a.user.id)?a:null;}catch(e){return null;}
+}
+function sbSaveSession(d){
+  if(!d||!d.access_token||!d.user)return null;
+  var a={access_token:d.access_token,refresh_token:d.refresh_token||'',
+    expires_at:d.expires_at||(Math.floor(Date.now()/1000)+(d.expires_in||3600)),
+    user:{id:d.user.id,email:d.user.email||''}};
+  localStorage.setItem(SB_AUTH_KEY,JSON.stringify(a));
+  return a;
+}
+function sbAuthReq(path,body){
+  var x=new XMLHttpRequest();
+  x.open('POST',SB_URL+'/auth/v1'+path,false);
+  x.setRequestHeader('apikey',SB_KEY);
+  x.setRequestHeader('Content-Type','application/json');
+  x.send(JSON.stringify(body));
+  var d=null;try{d=JSON.parse(x.responseText);}catch(e){}
+  return {status:x.status,data:d};
+}
+/* 登入狀態：過期就用 refresh_token 續期，續唔到就當未登入 */
+var SB_AUTH=(function(){
+  var a=sbSession();
+  if(!a)return null;
+  if(a.expires_at&&a.expires_at*1000>Date.now()+60000)return a;
+  if(a.refresh_token){
+    try{
+      var r=sbAuthReq('/token?grant_type=refresh_token',{refresh_token:a.refresh_token});
+      if(r.status===200&&r.data&&r.data.access_token)return sbSaveSession(r.data);
+    }catch(e){}
+  }
+  localStorage.removeItem(SB_AUTH_KEY);
+  return null;
+})();
+function sbWipeLocal(){
+  SB_KEYS.forEach(function(k){localStorage.removeItem(k);});
+  localStorage.removeItem('midas_live_cloud_ts');
+  localStorage.removeItem(SB_OTHER_KEY);
+}
+function sbAfterLogin(a){
+  var owner=localStorage.getItem(SB_OWNER_KEY)||'';
+  /* 換咗另一個人登入，或者舊有共用資料唔係管理員嘅，一律清走本機資料先 */
+  if(owner!==a.user.id&&!(owner===''&&sbIsAdmin(a.user.email)))sbWipeLocal();
+  localStorage.setItem(SB_OWNER_KEY,a.user.id);
+  location.reload();
+}
+function sbLoginMsg(t){var m=document.getElementById('sbLoginMsg');if(m)m.textContent=t;}
+function sbDoLogin(){
+  var em=(document.getElementById('sbEmail').value||'').trim();
+  var pw=document.getElementById('sbPass').value||'';
+  if(!em||!pw){sbLoginMsg('請填電郵同密碼');return;}
+  sbLoginMsg('登入中…');
+  try{
+    var r=sbAuthReq('/token?grant_type=password',{email:em,password:pw});
+    if(r.status===200&&r.data&&r.data.access_token){sbAfterLogin(sbSaveSession(r.data));return;}
+    sbLoginMsg('登入失敗：電郵或密碼唔啱，或者戶口未確認電郵');
+  }catch(e){sbLoginMsg('登入失敗：網絡有問題，稍後再試');}
+}
+function sbDoSignup(){
+  var em=(document.getElementById('sbEmail').value||'').trim();
+  var pw=document.getElementById('sbPass').value||'';
+  if(!em||pw.length<6){sbLoginMsg('請填電郵，密碼最少 6 個字');return;}
+  sbLoginMsg('註冊中…');
+  try{
+    var r=sbAuthReq('/signup',{email:em,password:pw});
+    if(r.data&&r.data.access_token){sbAfterLogin(sbSaveSession(r.data));return;}
+    if(r.status===200||r.status===201){sbLoginMsg('註冊成功！請去電郵撳確認連結，再返嚟登入');return;}
+    var msg=(r.data&&(r.data.msg||r.data.message||r.data.error_description))||'';
+    sbLoginMsg(/already|exists/i.test(msg)?'呢個電郵已經註冊咗，請直接登入':'註冊失敗：'+(msg||'稍後再試'));
+  }catch(e){sbLoginMsg('註冊失敗：網絡有問題，稍後再試');}
+}
+function sbLogout(){
+  if(!confirm('確定登出？本機資料會清走，雲端資料唔受影響。'))return;
   try{
     var x=new XMLHttpRequest();
-    x.open('GET',SB_URL+'/rest/v1/midas_data?id=eq.main&select=data',false);
-    x.setRequestHeader('apikey',SB_KEY);x.setRequestHeader('Authorization','Bearer '+SB_KEY);
+    x.open('POST',SB_URL+'/auth/v1/logout',false);
+    x.setRequestHeader('apikey',SB_KEY);
+    x.setRequestHeader('Authorization','Bearer '+SB_AUTH.access_token);
+    x.send();
+  }catch(e){}
+  localStorage.removeItem(SB_AUTH_KEY);
+  localStorage.removeItem(SB_OWNER_KEY);
+  sbWipeLocal();
+  location.reload();
+}
+function sbShowLogin(){
+  var d=document.createElement('div');
+  d.id='sbLogin';
+  d.style.cssText='position:fixed;inset:0;z-index:9999;background:#141a2e;display:flex;align-items:center;justify-content:center;padding:20px';
+  d.innerHTML='<div style="background:#fff;border-radius:16px;padding:28px 24px;max-width:360px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.4)">'
+    +'<h2 style="margin:0 0 4px;font-size:20px">Midas Studio 直播記錄</h2>'
+    +'<p style="margin:0 0 18px;color:#666;font-size:14px">請登入，每位直播主只會睇到自己嘅資料</p>'
+    +'<label style="font-size:13px;color:#555">電郵</label>'
+    +'<input id="sbEmail" type="email" autocomplete="email" placeholder="you@example.com" style="width:100%;box-sizing:border-box;padding:12px;margin:4px 0 12px;border:1px solid #ccc;border-radius:8px;font-size:16px">'
+    +'<label style="font-size:13px;color:#555">密碼</label>'
+    +'<input id="sbPass" type="password" autocomplete="current-password" placeholder="最少 6 個字" style="width:100%;box-sizing:border-box;padding:12px;margin:4px 0 6px;border:1px solid #ccc;border-radius:8px;font-size:16px" onkeydown="if(event.key===\'Enter\')sbDoLogin()">'
+    +'<p id="sbLoginMsg" style="min-height:20px;margin:6px 0;color:#c0392b;font-size:14px"></p>'
+    +'<button onclick="sbDoLogin()" style="width:100%;padding:13px;border:0;border-radius:8px;background:#6b46c1;color:#fff;font-size:16px;font-weight:700;cursor:pointer">登入</button>'
+    +'<button onclick="sbDoSignup()" style="width:100%;padding:13px;margin-top:10px;border:1px solid #6b46c1;border-radius:8px;background:#fff;color:#6b46c1;font-size:16px;font-weight:700;cursor:pointer">第一次用？註冊新戶口</button>'
+    +'</div>';
+  document.body.appendChild(d);
+  var em=document.getElementById('sbEmail');if(em)em.focus();
+}
+function sbShowUserBar(){
+  var h=document.querySelector('header');if(!h||!SB_AUTH)return;
+  var bar=document.createElement('div');
+  bar.style.cssText='margin-top:6px;font-size:12px;opacity:.85';
+  bar.innerHTML=esc(SB_AUTH.user.email)+(sbIsAdmin(SB_AUTH.user.email)?'（管理員）':'')
+    +' <button onclick="sbLogout()" style="margin-left:8px;padding:2px 10px;border:1px solid currentColor;border-radius:20px;background:transparent;color:inherit;font-size:12px;cursor:pointer">登出</button>';
+  h.appendChild(bar);
+}
+/* 管理員合併檢視時，記低邊啲場次/庫存係其他人嘅，推送時唔好寫入管理員自己行 */
+function sbOtherKeys(){
+  try{return JSON.parse(localStorage.getItem(SB_OTHER_KEY)||'{"sessions":{},"stock":{}}');}
+  catch(e){return {sessions:{},stock:{}};}
+}
+function sbSessKey(s){return [s.date||'',s.time||'',(s.hosts||[]).join(','),s.savedAt||''].join('|');}
+function sbPull(){
+  if(!SB_AUTH)return;
+  try{
+    var admin=sbIsAdmin(SB_AUTH.user.email);
+    var url=SB_URL+'/rest/v1/midas_data?select=id,data'+(admin?'':'&id=eq.'+encodeURIComponent(SB_AUTH.user.id));
+    var x=new XMLHttpRequest();
+    x.open('GET',url,false);
+    x.setRequestHeader('apikey',SB_KEY);
+    x.setRequestHeader('Authorization','Bearer '+SB_AUTH.access_token);
     x.send();
     if(x.status!==200)return;
     var rows=JSON.parse(x.responseText);
-    if(!rows.length||!rows[0].data)return;
-    var cloud=rows[0].data, localTs=localStorage.getItem('midas_live_cloud_ts')||'';
-    if(cloud.savedAt&&cloud.savedAt>localTs){
-      SB_KEYS.forEach(function(k){if(cloud[k]!==undefined)localStorage.setItem(k,JSON.stringify(cloud[k]));});
-      localStorage.setItem('midas_live_cloud_ts',cloud.savedAt);
+    if(!rows.length)return;
+    var own=null,others=[];
+    rows.forEach(function(r){
+      if(!r.data)return;
+      if(r.id===SB_AUTH.user.id)own=r.data;else others.push(r.data);
+    });
+    var newest='';
+    rows.forEach(function(r){if(r.data&&r.data.savedAt>newest)newest=r.data.savedAt;});
+    var localTs=localStorage.getItem('midas_live_cloud_ts')||'';
+    if(!newest||newest<=localTs)return;
+    if(own){
+      SB_KEYS.forEach(function(k){if(own[k]!==undefined)localStorage.setItem(k,JSON.stringify(own[k]));});
     }
+    if(admin&&others.length){
+      var other={sessions:{},stock:{}};
+      var sessions=[];try{sessions=JSON.parse(localStorage.getItem('midas_live_sessions')||'[]');}catch(e){}
+      var seen={};sessions.forEach(function(s){seen[sbSessKey(s)]=1;});
+      var stock=[];try{stock=JSON.parse(localStorage.getItem('midas_live_stock')||'[]');}catch(e){}
+      var stockSeen={};stock.forEach(function(it){if(it.id)stockSeen[it.id]=1;});
+      others.forEach(function(d){
+        (d['midas_live_sessions']||[]).forEach(function(s){
+          var key=sbSessKey(s);
+          if(!seen[key]){seen[key]=1;other.sessions[key]=1;sessions.push(s);}
+        });
+        (d['midas_live_stock']||[]).forEach(function(it){
+          if(it.id&&!stockSeen[it.id]){stockSeen[it.id]=1;other.stock[it.id]=1;stock.push(it);}
+        });
+      });
+      sessions.sort(function(a,b){return String(b.savedAt||b.date||'').localeCompare(String(a.savedAt||a.date||''));});
+      localStorage.setItem('midas_live_sessions',JSON.stringify(sessions));
+      localStorage.setItem('midas_live_stock',JSON.stringify(stock));
+      localStorage.setItem(SB_OTHER_KEY,JSON.stringify(other));
+    }
+    localStorage.setItem('midas_live_cloud_ts',newest);
   }catch(e){}
 }
 var sbTimer=null;
 function sbPush(){
+  if(!SB_AUTH)return;
   clearTimeout(sbTimer);
   sbTimer=setTimeout(function(){
     try{
       var data={savedAt:new Date().toISOString()};
       SB_KEYS.forEach(function(k){var v=localStorage.getItem(k);if(v)data[k]=JSON.parse(v);});
+      if(sbIsAdmin(SB_AUTH.user.email)){
+        var other=sbOtherKeys();
+        if(data['midas_live_sessions'])
+          data['midas_live_sessions']=data['midas_live_sessions'].filter(function(s){return !other.sessions[sbSessKey(s)];});
+        if(data['midas_live_stock'])
+          data['midas_live_stock']=data['midas_live_stock'].filter(function(it){return !(it.id&&other.stock[it.id]);});
+      }
       localStorage.setItem('midas_live_cloud_ts',data.savedAt);
       fetch(SB_URL+'/rest/v1/midas_data',{method:'POST',
-        headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
-        body:JSON.stringify({id:'main',data:data,updated_at:data.savedAt})});
+        headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_AUTH.access_token,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
+        body:JSON.stringify({id:SB_AUTH.user.id,data:data,updated_at:data.savedAt})});
     }catch(e){}
   },1200);
 }
-sbPull();
+if(SB_AUTH){
+  var _owner=localStorage.getItem(SB_OWNER_KEY)||'';
+  if(_owner!==SB_AUTH.user.id&&!(_owner===''&&sbIsAdmin(SB_AUTH.user.email)))sbWipeLocal();
+  localStorage.setItem(SB_OWNER_KEY,SB_AUTH.user.id);
+  sbPull();
+  sbShowUserBar();
+}else{
+  sbShowLogin();
+}
 var _lsSet=lsSet;
 lsSet=function(k,v){_lsSet(k,v);if(SB_KEYS.indexOf(k)>=0)sbPush();};
 
