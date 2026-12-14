@@ -442,6 +442,7 @@ var SB_KEYS=['midas_live_drafts','midas_live_sessions','midas_live_goods','midas
 /* 鋪頭庫存唔跟個人行同步，改用共用行 id='shopstock'，三個管理員共用一份 */
 var SB_SHOP_KEY='midas_live_shopstock';
 var SB_SHOP_TS_KEY='midas_live_shopstock_ts';
+var SB_SHOP_META_KEY='midas_live_shopstock_meta'; /* {baselineAt,applied:[],lastAt,lastInfo} 跟共用行同步 */
 var SB_ADMINS=['peterlau1221@gmail.com','sgprotoys@gmail.com','peterlau1221+xiaobai@gmail.com'];
 var SB_AUTH_KEY='midas_live_auth';
 var SB_OWNER_KEY='midas_live_owner';
@@ -486,6 +487,7 @@ function sbWipeLocal(){
   SB_KEYS.forEach(function(k){localStorage.removeItem(k);});
   localStorage.removeItem(SB_SHOP_KEY);
   localStorage.removeItem(SB_SHOP_TS_KEY);
+  localStorage.removeItem(SB_SHOP_META_KEY);
   localStorage.removeItem('midas_live_cloud_ts');
   localStorage.removeItem(SB_OTHER_KEY);
 }
@@ -594,6 +596,7 @@ function sbPullShopStock(){
     var cloud=rows[0].data,localTs=localStorage.getItem(SB_SHOP_TS_KEY)||'';
     if(cloud.savedAt&&cloud.savedAt>localTs){
       localStorage.setItem(SB_SHOP_KEY,JSON.stringify(cloud.items||[]));
+      localStorage.setItem(SB_SHOP_META_KEY,JSON.stringify({baselineAt:cloud.baselineAt||'',applied:Array.isArray(cloud.applied)?cloud.applied:[],lastAt:cloud.lastAt||'',lastInfo:cloud.lastInfo||''}));
       localStorage.setItem(SB_SHOP_TS_KEY,cloud.savedAt);
     }
     return true;
@@ -688,7 +691,8 @@ function sbPushShopStock(changed){
   sbShopTimer=setTimeout(function(){
     try{
       var items=[];try{items=JSON.parse(localStorage.getItem(SB_SHOP_KEY)||'[]');}catch(e){}
-      var data={savedAt:new Date().toISOString(),items:items};
+      var meta={};try{meta=JSON.parse(localStorage.getItem(SB_SHOP_META_KEY)||'{}');}catch(e){}
+      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||''};
       var seq=++sbShopSeq;
       fetch(SB_URL+'/rest/v1/midas_data',{method:'POST',
         headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_AUTH.access_token,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
@@ -1317,6 +1321,135 @@ function delShopStock(id){
   saveShopStock(a.filter(function(x){return x.id!==id;}));
   renderStk();showToast('已刪除');
 }
+
+/* ===== 鋪頭庫存自動扣減（管理員確認先扣）===== */
+function shopMeta(){
+  var m=lsGet(SB_SHOP_META_KEY,{});
+  if(!m||typeof m!=='object')m={};
+  if(!Array.isArray(m.applied))m.applied=[];
+  return m;
+}
+function saveShopMeta(m){localStorage.setItem(SB_SHOP_META_KEY,JSON.stringify(m));sbPushShopStock(true);}
+/* returns 已喺入數時用 toBig() 換算做大單位（同 goods.qty 同一單位），所以直接相減 */
+function sessDeductLines(s){
+  var lines=[];
+  (s.goods||[]).forEach(function(g){
+    var taken=num(g.qty); if(taken<=0)return;
+    var ret=(s.after==='return')?Math.min(num((s.returns||{})[g.gid]),taken):0;
+    var carry=g.src==='carry';
+    lines.push({name:String(g.name||'').trim(),unit:g.unit||'件',cost:num(g.cost),
+      taken:taken,ret:ret,carry:carry,from:g.from||'',
+      net:carry?0:Math.round((taken-ret)*100000000)/100000000});
+  });
+  return lines;
+}
+function pendingDeductions(){
+  var m=shopMeta();
+  if(!m.baselineAt)return [];
+  var applied={};m.applied.forEach(function(k){applied[k]=1;});
+  return lsGet(K.sessions,[]).filter(function(s){
+    return s.savedAt&&s.savedAt>m.baselineAt&&!applied[sbSessKey(s)];
+  }).sort(function(a,b){return String(a.savedAt).localeCompare(String(b.savedAt));});
+}
+function enableAutoDeduct(){
+  if(!confirm('由而家開始自動扣減？\n\n之前已結算嘅場次唔會扣（假設你入嘅鋪頭庫存已經反映現況）；之後結算嘅場次會喺呢度列出，等你確認先扣減。'))return;
+  var m=shopMeta();m.baselineAt=new Date().toISOString();
+  saveShopMeta(m);renderStk();showToast('已開啟自動扣減（確認制）');
+}
+function applyDeduction(s,skip){
+  var shop=shopStockList(),warn=[];
+  if(!skip){
+    sessDeductLines(s).forEach(function(l){
+      if(!l.net)return;
+      var ex=null,fallback=null;
+      shop.forEach(function(x){
+        if(String(x.name||'').trim()!==l.name)return;
+        if((x.unit||'件')===l.unit)ex=x; else if(!fallback)fallback=x;
+      });
+      ex=ex||fallback;
+      if(!ex){ex={id:uid(),name:l.name,qty:0,unit:l.unit,cost:l.cost};shop.push(ex);}
+      ex.qty=Math.round((num(ex.qty)-l.net)*100000000)/100000000;
+      if(ex.qty<0)warn.push(l.name+' 扣完變 '+fmtQty(ex.qty)+' '+l.unit+'（庫存不足）');
+    });
+  }
+  var m=shopMeta(),key=sbSessKey(s);
+  if(m.applied.indexOf(key)<0)m.applied.push(key);
+  m.lastAt=new Date().toISOString();
+  m.lastInfo=(skip?'略過 ':'已扣減 ')+(s.date||'')+' '+((s.hosts||[]).join('、')||'未指定主播');
+  saveShopStock(shop);saveShopMeta(m);
+  return warn;
+}
+function findPending(key){
+  var found=null;
+  pendingDeductions().forEach(function(s){if(sbSessKey(s)===key)found=s;});
+  return found;
+}
+function confirmDeduct(key,skip){
+  try{key=decodeURIComponent(key);}catch(e){}
+  var s=findPending(key);if(!s){renderStk();return;}
+  if(skip){
+    if(!confirm('略過呢場，唔扣減鋪頭庫存？'))return;
+    applyDeduction(s,true);renderStk();showToast('已略過，唔會再出現');return;
+  }
+  var lines=sessDeductLines(s).filter(function(l){return l.net;});
+  var msg='確認扣減鋪頭庫存？\n\n'+(s.date||'')+' '+((s.hosts||[]).join('、')||'未指定主播')+'\n'
+    +lines.map(function(l){return '・'+l.name+' 淨扣 '+fmtQty(l.net)+' '+l.unit;}).join('\n');
+  if(!confirm(msg))return;
+  var warn=applyDeduction(s,false);
+  renderStk();
+  showToast(warn.length?'已扣減，但有庫存不足警告':'已扣減鋪頭庫存');
+  if(warn.length)alert('⚠️ 庫存不足，數量已變負數，請核對鋪頭庫存：\n'+warn.join('\n'));
+}
+function confirmAllDeduct(){
+  var list=pendingDeductions();if(!list.length)return;
+  if(!confirm('全部確認扣減 '+list.length+' 場？'))return;
+  var warn=[];
+  list.forEach(function(s){warn=warn.concat(applyDeduction(s,false));});
+  renderStk();showToast('已全部扣減 '+list.length+' 場');
+  if(warn.length)alert('⚠️ 庫存不足，數量已變負數，請核對鋪頭庫存：\n'+warn.join('\n'));
+}
+function deductCardHtml(shop){
+  var m=shopMeta();
+  var html='<div class="card"><h2>自動扣減（確認制）</h2>';
+  if(!m.baselineAt){
+    html+='<p class="hint">開啟之後，新結算場次會列喺呢度：領出數量扣減鋪頭庫存，退回公司嘅加返，淨扣減等你撳「確認扣減」先生效。之前嘅舊場次唔會扣，唔怕同你人手入嘅現有庫存重複。</p>'
+      +'<button class="btn full" onclick="enableAutoDeduct()">由而家開始自動扣減</button></div>';
+    return html;
+  }
+  var pend=pendingDeductions();
+  html+='<p class="hint">已處理 '+m.applied.length+' 場'
+    +(m.lastInfo?' · 上次：'+esc(m.lastInfo):'')
+    +' · 基準時間 '+esc(String(m.baselineAt).slice(0,16).replace('T',' '))+'</p>';
+  if(!pend.length)html+='<div class="empty">冇待確認扣減嘅場次 ✓</div>';
+  else{
+    html+='<button class="btn full" onclick="confirmAllDeduct()">全部確認扣減（'+pend.length+' 場）</button><div class="sep"></div>';
+    html+=pend.map(function(s){
+      var key=sbSessKey(s);
+      var rows=sessDeductLines(s).map(function(l){
+        var cur=null;
+        shop.forEach(function(x){if(String(x.name||'').trim()===l.name&&(x.unit||'件')===l.unit)cur=x;});
+        var after=cur?num(cur.qty)-l.net:-l.net;
+        var warn=l.net&&after<0;
+        return '<tr><td><b>'+esc(l.name)+'</b>'
+          +(l.carry?'<div class="mini">來自'+esc(l.from||'庫存')+'結轉，唔扣鋪頭</div>':'')
+          +(warn?'<div class="mini" style="color:#c0392b">⚠️ 鋪頭現有 '+(cur?fmtQty(cur.qty):'0')+'，扣完變 '+fmtQty(after)+'</div>':'')
+          +'</td><td class="n">'+fmtQty(l.taken)+' '+esc(l.unit)+'</td>'
+          +'<td class="n">'+(l.ret?fmtQty(l.ret):'—')+'</td>'
+          +'<td class="n"><b>'+fmtQty(l.net)+'</b></td></tr>';
+      }).join('');
+      return '<div class="invsub">'+esc(s.date||'')+' '+(s.time?esc(s.time)+' ':'')
+        +esc((s.hosts||[]).join('、')||'未指定主播')
+        +(s.title?' <span class="mini">'+esc(s.title)+'</span>':'')+'</div>'
+        +'<div class="tblwrap"><table><tr><th>貨品</th><th class="n">領出</th><th class="n">退回公司</th><th class="n">淨扣減</th></tr>'
+        +(rows||'<tr><td class="empty" colspan="4">呢場冇領貨</td></tr>')+'</table></div>'
+        +'<div class="row" style="margin:8px 0 4px">'
+        +'<button class="btn sm" style="flex:1" onclick="confirmDeduct(\''+encodeURIComponent(key)+'\',false)">確認扣減</button>'
+        +'<button class="btn ghost sm" onclick="confirmDeduct(\''+encodeURIComponent(key)+'\',true)">略過</button></div>';
+    }).join('');
+  }
+  html+='</div>';
+  return html;
+}
 function renderStk(){
   var el=$('#p-stock'); if(!el)return;
   if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email))){el.innerHTML='';return;}
@@ -1355,7 +1488,9 @@ function renderStk(){
     +'<div class="statbox"><div class="lb">公司／鋪頭退回值</div><div class="vl">'+money(compVal)+'</div></div>'
     +'<div class="statbox"><div class="lb">未結算已領出成本</div><div class="vl">'+money(pendVal)+'</div></div>'
     +'</div>'
-    +'<p class="hint">鋪頭庫存係管理員人手維護嘅剩餘基數；主播持有來自結轉／退回記錄；未結算領出係進行中場次已領嘅貨。三者唔會自動互相扣減，入貨／賣出後記得更新鋪頭庫存。</p></div>';
+    +'<p class="hint">鋪頭庫存係管理員人手維護嘅剩餘基數；主播持有來自結轉／退回記錄；未結算領出係進行中場次已領嘅貨。結算場次經管理員確認後會自動扣減鋪頭庫存（見下面「自動扣減」）；入貨後記得更新鋪頭庫存。</p></div>';
+
+  html+=deductCardHtml(shop);
 
   /* 按貨品彙總表 */
   var names=Object.keys(byName).sort();
@@ -1393,7 +1528,7 @@ function renderStk(){
     html+='<div class="tblwrap"><table><tr><th>貨品</th><th class="n">數量</th><th>單位</th><th class="n">成本／件</th><th class="n">總值</th><th></th></tr>'
       +shop.map(function(x){
         return '<tr class="shoprow"><td style="min-width:130px"><input type="text" value="'+esc(x.name)+'" list="shopGoodsList" onchange="updShopStock(\''+x.id+'\',\'name\',this.value)"></td>'
-          +'<td class="n" style="width:84px"><input type="number" step="any" min="0" value="'+fmtQty(x.qty)+'" style="text-align:right" onchange="updShopStock(\''+x.id+'\',\'qty\',this.value)"></td>'
+          +'<td class="n" style="width:84px"><input type="number" step="any" min="0" value="'+fmtQty(x.qty)+'" style="text-align:right'+(num(x.qty)<0?';color:#c0392b;font-weight:700':'')+'"  onchange="updShopStock(\''+x.id+'\',\'qty\',this.value)"></td>'
           +'<td style="width:70px"><input type="text" value="'+esc(x.unit||'件')+'" list="shopUnitList" onchange="updShopStock(\''+x.id+'\',\'unit\',this.value)"></td>'
           +'<td class="n" style="width:96px"><input type="number" step="0.01" min="0" value="'+(num(x.cost)||'')+'" placeholder="0" style="text-align:right" onchange="updShopStock(\''+x.id+'\',\'cost\',this.value)"></td>'
           +'<td class="n mini">'+money(num(x.qty)*num(x.cost))+'</td>'
