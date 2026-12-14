@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#2b1b4d">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Midas直播">
 <title>Midas Studio · 直播場次記錄</title>
 <style>
 :root{
@@ -78,6 +85,12 @@ tr:last-child td{border-bottom:0}
   padding:10px 18px;border-radius:12px;font-size:13.5px;font-weight:700;z-index:99;opacity:0;transition:.28s;max-width:88%;text-align:center;
   box-shadow:0 6px 22px rgba(0,0,0,.28);pointer-events:none}
 #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+#syncBadge{position:fixed;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:40;display:none;
+  padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700;pointer-events:none;
+  background:rgba(28,22,48,.88);color:#fff;box-shadow:0 3px 12px rgba(0,0,0,.22)}
+#syncBadge.on{display:block}
+#syncBadge.ok{background:rgba(22,101,52,.92)}
+#syncBadge.err{background:rgba(153,27,27,.94)}
 .curbar{background:#f6f2ff;border:1px solid #e2d6ff;border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:13px;color:#4b3a78}
 .curbar b{color:#5b3fa8}
 #printSheet{display:none}
@@ -85,7 +98,7 @@ tr:last-child td{border-bottom:0}
   @page{size:A4 portrait;margin:8mm 9mm}
   html,body{width:auto!important;min-width:0!important;margin:0!important;padding:0!important;background:#fff;
     -webkit-print-color-adjust:exact;print-color-adjust:exact}
-  header,.tabs,main,.sticky-bar,#toast{display:none!important}
+  header,.tabs,main,.sticky-bar,#toast,#syncBadge{display:none!important}
   #printSheet{display:block!important;width:auto!important;max-width:100%!important;padding:0!important;margin:0!important}
   .pwrap{width:100%!important;max-width:100%!important;box-sizing:border-box;font-size:9.8px;padding:0 1mm;overflow:visible}
   .pwrap h3{font-size:18px;margin-bottom:5px}
@@ -148,9 +161,10 @@ tr:last-child td{border-bottom:0}
       <div class="field">
         <label>直播主（可多位，主播分成平分）</label>
         <div class="row">
-          <div style="flex:2"><input type="text" id="hName" placeholder="打名字，可一次過打「Vanness、Peter」" onkeydown="if(event.key==='Enter'){event.preventDefault();addHost();}"></div>
+          <div style="flex:2"><input type="text" id="hName" list="hostNameList" autocomplete="off" placeholder="打名字，可一次過打「Vanness、Peter」" onkeydown="if(event.key==='Enter'){event.preventDefault();addHost();}"></div>
           <div style="flex:0 0 auto"><button class="btn" style="height:100%;padding:0 18px" onclick="addHost()">＋</button></div>
         </div>
+        <datalist id="hostNameList"></datalist>
         <div id="hostTags" class="tags"></div>
       </div>
       <div class="field" style="margin-bottom:0">
@@ -159,7 +173,7 @@ tr:last-child td{border-bottom:0}
           <input type="checkbox" id="mOn" onchange="toggleMod(this.checked)">
           <span>本場有助手（收益 = 主播分成 ×20%）</span>
         </div>
-        <input type="text" id="mName" placeholder="助手名字" oninput="upd('moderator',this.value)" style="display:none">
+        <input type="text" id="mName" list="hostNameList" autocomplete="off" placeholder="助手名字" oninput="upd('moderator',this.value)" onchange="rememberHosts([this.value])" style="display:none">
       </div>
     </div>
 
@@ -378,10 +392,11 @@ tr:last-child td{border-bottom:0}
 
 <div id="printSheet"></div>
 <div id="toast"></div>
+<div id="syncBadge" role="status" aria-live="polite"></div>
 
 <script>
 /* ============ 基礎 ============ */
-var K={draft:'midas_live_draft',drafts:'midas_live_drafts',sessions:'midas_live_sessions',goods:'midas_live_goods',tiers:'midas_live_tiers',stock:'midas_live_stock'};
+var K={draft:'midas_live_draft',drafts:'midas_live_drafts',sessions:'midas_live_sessions',goods:'midas_live_goods',tiers:'midas_live_tiers',stock:'midas_live_stock',hosts:'midas_live_hosts'};
 function $(s){return document.querySelector(s);}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 function num(v){var n=parseFloat(v);return isNaN(n)?0:n;}
@@ -393,7 +408,7 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){aler
 /* ===== 雲端同步 + 登入（Supabase）===== */
 var SB_URL='https://vugetcgmzdvzpghkqntl.supabase.co';
 var SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ1Z2V0Y2dtemR2enBnaGtxbnRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzQ5MjAsImV4cCI6MjExMjgxMDkyMH0.TEa5wr0QNxFGEyw6lUPmwZ9YJe12Xc39Mr3LhwnXOmk';
-var SB_KEYS=['midas_live_drafts','midas_live_sessions','midas_live_goods','midas_live_tiers','midas_live_stock'];
+var SB_KEYS=['midas_live_drafts','midas_live_sessions','midas_live_goods','midas_live_tiers','midas_live_stock','midas_live_hosts'];
 var SB_ADMINS=['peterlau1221@gmail.com'];
 var SB_AUTH_KEY='midas_live_auth';
 var SB_OWNER_KEY='midas_live_owner';
@@ -516,6 +531,16 @@ function sbOtherKeys(){
   try{return JSON.parse(localStorage.getItem(SB_OTHER_KEY)||'{"sessions":{},"stock":{}}');}
   catch(e){return {sessions:{},stock:{}};}
 }
+function sbSyncStatus(state){
+  var el=document.getElementById('syncBadge');if(!el)return;
+  var now=new Date(),hh=String(now.getHours()).padStart(2,'0'),mm=String(now.getMinutes()).padStart(2,'0');
+  el.className='on'+(state==='ok'?' ok':state==='err'?' err':'');
+  el.textContent=state==='ok'?('已同步 ✓ '+hh+':'+mm)
+    :state==='err'?(navigator.onLine===false?'離線，未同步':'同步失敗，稍後自動再試')
+    :'同步緊…';
+}
+window.addEventListener('offline',function(){if(SB_AUTH)sbSyncStatus('err');});
+window.addEventListener('online',function(){if(SB_AUTH)sbPush();});
 function sbSessKey(s){return [s.date||'',s.time||'',(s.hosts||[]).join(','),s.savedAt||''].join('|');}
 function sbPull(){
   if(!SB_AUTH)return;
@@ -527,9 +552,9 @@ function sbPull(){
     x.setRequestHeader('apikey',SB_KEY);
     x.setRequestHeader('Authorization','Bearer '+SB_AUTH.access_token);
     x.send();
-    if(x.status!==200)return;
+    if(x.status!==200){sbSyncStatus('err');return;}
     var rows=JSON.parse(x.responseText);
-    if(!rows.length)return;
+    if(!rows.length){sbSyncStatus('ok');return;}
     var own=null,others=[];
     rows.forEach(function(r){
       if(!r.data)return;
@@ -538,7 +563,7 @@ function sbPull(){
     var newest='';
     rows.forEach(function(r){if(r.data&&r.data.savedAt>newest)newest=r.data.savedAt;});
     var localTs=localStorage.getItem('midas_live_cloud_ts')||'';
-    if(!newest||newest<=localTs)return;
+    if(!newest||newest<=localTs){sbSyncStatus('ok');return;}
     if(own){
       SB_KEYS.forEach(function(k){if(own[k]!==undefined)localStorage.setItem(k,JSON.stringify(own[k]));});
     }
@@ -563,12 +588,15 @@ function sbPull(){
       localStorage.setItem(SB_OTHER_KEY,JSON.stringify(other));
     }
     localStorage.setItem('midas_live_cloud_ts',newest);
-  }catch(e){}
+    sbSyncStatus('ok');
+  }catch(e){sbSyncStatus('err');}
 }
-var sbTimer=null;
+var sbTimer=null,sbRetryTimer=null,sbPushSeq=0;
+function sbScheduleRetry(){clearTimeout(sbRetryTimer);sbRetryTimer=setTimeout(function(){if(SB_AUTH)sbPush();},20000);}
 function sbPush(){
   if(!SB_AUTH)return;
-  clearTimeout(sbTimer);
+  sbSyncStatus('syncing');
+  clearTimeout(sbTimer);clearTimeout(sbRetryTimer);
   sbTimer=setTimeout(function(){
     try{
       var data={savedAt:new Date().toISOString()};
@@ -580,11 +608,17 @@ function sbPush(){
         if(data['midas_live_stock'])
           data['midas_live_stock']=data['midas_live_stock'].filter(function(it){return !(it.id&&other.stock[it.id]);});
       }
-      localStorage.setItem('midas_live_cloud_ts',data.savedAt);
+      var seq=++sbPushSeq;
       fetch(SB_URL+'/rest/v1/midas_data',{method:'POST',
         headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_AUTH.access_token,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
-        body:JSON.stringify({id:SB_AUTH.user.id,data:data,updated_at:data.savedAt})});
-    }catch(e){}
+        body:JSON.stringify({id:SB_AUTH.user.id,data:data,updated_at:data.savedAt})})
+        .then(function(r){
+          if(seq!==sbPushSeq)return;
+          if(r.ok){localStorage.setItem('midas_live_cloud_ts',data.savedAt);sbSyncStatus('ok');}
+          else{sbSyncStatus('err');sbScheduleRetry();}
+        })
+        .catch(function(){if(seq===sbPushSeq){sbSyncStatus('err');sbScheduleRetry();}});
+    }catch(e){sbSyncStatus('err');sbScheduleRetry();}
   },1200);
 }
 if(SB_AUTH){
@@ -833,7 +867,31 @@ function renderOpen(){
     return '<option value="'+i+'">'+esc(x.name)+'（'+money(x.cost)+'）</option>';
   }).join('');
 }
+/* 已知直播主名單：儲存名單 + 記錄/草稿/庫存入面出現過嘅名 */
+function knownHosts(){
+  var seen={},out=[];
+  function add(n){n=String(n||'').trim();if(n&&n!=='公司'&&!seen[n]){seen[n]=1;out.push(n);}}
+  (lsGet(K.hosts,[])||[]).forEach(add);
+  (lsGet(K.sessions,[])||[]).forEach(function(r){(r.hosts||[]).forEach(add);add(r.moderator);});
+  if(typeof SP!=='undefined')SP.forEach(function(r){(r.hosts||[]).forEach(add);add(r.moderator);});
+  (lsGet(K.stock,[])||[]).forEach(function(it){add(it.owner||it.host);});
+  return out.sort(function(a,b){return a.localeCompare(b,'zh-Hant');});
+}
+function refreshHostList(){
+  var dl=document.getElementById('hostNameList');if(!dl)return;
+  dl.innerHTML=knownHosts().map(function(n){return '<option value="'+esc(n)+'"></option>';}).join('');
+}
+function rememberHosts(names){
+  var list=lsGet(K.hosts,[])||[],changed=false;
+  (names||[]).forEach(function(n){
+    n=String(n||'').trim();
+    if(n&&n!=='公司'&&list.indexOf(n)<0){list.push(n);changed=true;}
+  });
+  if(changed)lsSet(K.hosts,list);
+  refreshHostList();
+}
 function renderHosts(){
+  refreshHostList();
   var h=S.hosts.map(function(n,i){
     return '<span class="tag">'+esc(n)+' <button class="tagx" onclick="delHost('+i+')">×</button></span>';
   }).join('');
@@ -842,10 +900,12 @@ function renderHosts(){
 function addHost(){
   var v=($('#hName').value||'').trim();
   if(!v)return;
+  var added=[];
   v.split(/[、,，\/\s]+/).forEach(function(n){
     n=n.trim();
-    if(n&&S.hosts.indexOf(n)<0)S.hosts.push(n);
+    if(n&&S.hosts.indexOf(n)<0){S.hosts.push(n);added.push(n);}
   });
+  rememberHosts(added);
   $('#hName').value='';
   saveDraft();renderHosts();renderOpen();renderSum();
 }
@@ -1752,9 +1812,15 @@ function init(){
   refreshFillUnit();
   renderAll();
   show('open');
-  restoreFolderHandle();
 }
 init();
+</script>
+<script>
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
+  window.addEventListener('load',function(){
+    navigator.serviceWorker.register('sw.js').catch(function(){});
+  });
+}
 </script>
 </body>
 </html>

@@ -1,0 +1,20 @@
+{
+  "name": "Midas Studio 直播場次記錄",
+  "short_name": "Midas直播",
+  "description": "Midas Studio 直播備貨、播後登記同結算分帳記錄",
+  "lang": "zh-Hant",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#141a2e",
+  "theme_color": "#2b1b4d",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
