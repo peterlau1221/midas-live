@@ -360,18 +360,6 @@ tr:last-child td{border-bottom:0}
       <div class="tot"><span>額外獎勵</span><b>淨利 × 5%（公司另付）</b></div>
     </div>
     <div class="card">
-      <h2>本機存檔（自動寫入硬碟）</h2>
-      <div class="tot"><span>狀態</span><b id="fsState">檢查中…</b></div>
-      <div class="tot"><span>資料夾</span><b id="fsDir">—</b></div>
-      <div class="tot"><span>最後寫入</span><b id="fsTime">—</b></div>
-      <button class="btn full" style="margin-top:10px" onclick="bindFolder()">選擇資料夾（例：D:\MidasData）</button>
-      <div class="row" style="margin-top:8px">
-        <button class="btn ghost sm" onclick="readFromFolder()">從資料夾讀回</button>
-        <button class="btn ghost sm" onclick="writeBackup(true)">立即寫入一次</button>
-      </div>
-      <p class="hint">只支援 Chrome / Edge 桌面版。綁定後每次改動會自動覆寫該資料夾內嘅 <b>midas_live_data.json</b>，唔使再按備份；瀏覽器清快取都唔怕。</p>
-    </div>
-    <div class="card">
       <h2>常用貨品庫</h2>
       <table id="libTbl"></table>
     </div>
@@ -679,7 +667,7 @@ var SP=(function(){
 var S=SP[0];
 var view={stkOwner:''};
 var TIERS=lsGet(K.tiers,null)||[{min:0,pct:30},{min:1000,pct:40},{min:3000,pct:50}];
-function saveDraft(){lsSet(K.drafts,SP);if(typeof queueBackup==='function')queueBackup();}
+function saveDraft(){lsSet(K.drafts,SP);}
 function newSession(){
   var n=newDraft();SP.push(n);S=n;saveDraft();renderAll();show('open');
   showToast('已新開一場（共 '+SP.length+' 場進行中）');
@@ -1599,117 +1587,6 @@ function dl(content,name,type){
   setTimeout(function(){URL.revokeObjectURL(u);a.remove();},1500);
 }
 
-/* ============ 本機資料夾存檔（File System Access API） ============ */
-var FS={handle:null,ready:false,last:null,timer:null};
-var FSFILE='midas_live_data.json';
-function fsSupported(){return !!(window.showDirectoryPicker);}
-function idbOpen(){
-  return new Promise(function(res,rej){
-    var r=indexedDB.open('midas_fs',1);
-    r.onupgradeneeded=function(){r.result.createObjectStore('handles');};
-    r.onsuccess=function(){res(r.result);};
-    r.onerror=function(){rej(r.error);};
-  });
-}
-function idbSet(k,v){return idbOpen().then(function(db){
-  return new Promise(function(res,rej){
-    var tx=db.transaction('handles','readwrite');
-    tx.objectStore('handles').put(v,k);
-    tx.oncomplete=function(){res();};tx.onerror=function(){rej(tx.error);};
-  });});}
-function idbGet(k){return idbOpen().then(function(db){
-  return new Promise(function(res,rej){
-    var tx=db.transaction('handles','readonly');
-    var rq=tx.objectStore('handles').get(k);
-    rq.onsuccess=function(){res(rq.result);};rq.onerror=function(){rej(rq.error);};
-  });});}
-function snapshot(){
-  return {savedAt:new Date().toISOString(),app:'midas-live',
-          drafts:SP,sessions:lsGet(K.sessions,[]),goods:lsGet(K.goods,[]),tiers:TIERS};
-}
-function updateFsStatus(){
-  var st=$('#fsState'),dr=$('#fsDir'),tm=$('#fsTime');
-  if(!st)return;
-  if(!fsSupported()){st.textContent='此瀏覽器不支援';dr.textContent='—';tm.textContent='—';return;}
-  if(FS.ready){
-    st.innerHTML='<span style="color:#1a9c5b">● 已綁定</span>';
-    dr.textContent=FS.handle?FS.handle.name:'—';
-    tm.textContent=FS.last?FS.last.toLocaleTimeString('en-HK'):'—';
-  }else{
-    st.textContent='未綁定（按下面選資料夾）';
-    dr.textContent='—';tm.textContent='—';
-  }
-}
-async function bindFolder(){
-  if(!fsSupported()){alert('呢個瀏覽器唔支援檔案系統存取，請用電腦版 Chrome / Edge 打開。');return;}
-  try{
-    var dir=await window.showDirectoryPicker({mode:'readwrite'});
-    var perm=await dir.queryPermission({mode:'readwrite'});
-    if(perm!=='granted')perm=await dir.requestPermission({mode:'readwrite'});
-    if(perm!=='granted'){alert('未取得寫入權限');return;}
-    FS.handle=dir;FS.ready=true;
-    try{await idbSet('live_dir',dir);}catch(e){/* IndexedDB 不可用：今次有效，下次要重新揀 */ }
-    await writeBackup(true);
-    alert('已綁定資料夾：'+dir.name+'\n之後每次改動都會自動寫入 '+FSFILE);
-  }catch(e){
-    if(e&&e.name!=='AbortError')alert('綁定失敗：'+(e&&e.message||e));
-  }
-}
-async function writeBackup(manual){
-  if(!FS.ready||!FS.handle){
-    if(manual)alert('未綁定資料夾，請先按「選擇資料夾」。');
-    return false;
-  }
-  try{
-    var fh=await FS.handle.getFileHandle(FSFILE,{create:true});
-    var w=await fh.createWritable();
-    await w.write(JSON.stringify(snapshot(),null,2));
-    await w.close();
-    FS.last=new Date();
-    updateFsStatus();
-    if(manual)showToast('已寫入 '+FSFILE);
-    return true;
-  }catch(e){
-    FS.ready=false;updateFsStatus();
-    if(manual)alert('寫入失敗：'+(e&&e.message||e)+'\n可能要再按一次「選擇資料夾」重新授權。');
-    return false;
-  }
-}
-function queueBackup(){
-  if(!FS.ready)return;
-  clearTimeout(FS.timer);
-  FS.timer=setTimeout(function(){writeBackup(false);},900);
-}
-async function readFromFolder(){
-  if(!FS.ready){alert('未綁定資料夾');return;}
-  try{
-    var fh=await FS.handle.getFileHandle(FSFILE);
-    var f=await fh.getFile();
-    var d=JSON.parse(await f.text());
-    if(!d.drafts&&!d.sessions)throw new Error('檔案內容唔似備份');
-    if(!confirm('從資料夾讀回資料？現有資料會被覆蓋。\n檔案時間：'+(d.savedAt||'未知')))return;
-    if(Array.isArray(d.drafts)&&d.drafts.length){SP=d.drafts.map(migrate);S=SP[0];saveDraft();}
-    if(Array.isArray(d.sessions))lsSet(K.sessions,d.sessions);
-    if(Array.isArray(d.goods))lsSet(K.goods,d.goods);
-    if(Array.isArray(d.tiers)&&d.tiers.length){TIERS=d.tiers;lsSet(K.tiers,TIERS);}
-    renderAll();show('rec');
-    showToast('已從資料夾讀回資料');
-  }catch(e){
-    alert('讀取失敗：'+(e&&e.name==='NotFoundError'?'資料夾內未找到 '+FSFILE:(e&&e.message||e)));
-  }
-}
-async function restoreFolderHandle(){
-  if(!fsSupported())return;
-  try{
-    var h=await idbGet('live_dir');
-    if(!h)return;
-    var perm=await h.queryPermission({mode:'readwrite'});
-    FS.handle=h;
-    if(perm==='granted'){FS.ready=true;}
-    updateFsStatus();
-  }catch(e){}
-}
-
 /* ============ 設定 ============ */
 function renderSet(){
   var th='<tr><th>淨利門檻（$）</th><th class="n">主播分成（%）</th><th></th></tr>';
@@ -1726,7 +1603,6 @@ function renderSet(){
         '</td><td class="n" style="width:38px"><button class="x" onclick="delLib('+i+')">×</button></td></tr>';
   });
   $('#libTbl').innerHTML=lib.length?lh:'<tr><td class="empty">未有常用貨品</td></tr>';
-  updateFsStatus();
 }
 function setTier(i,f,v){TIERS[i][f]=num(v);lsSet(K.tiers,TIERS);renderSum();}
 function addTier(){TIERS.push({min:0,pct:30});lsSet(K.tiers,TIERS);renderSet();}
