@@ -445,6 +445,8 @@ var SB_KEYS=['midas_live_drafts','midas_live_sessions','midas_live_goods','midas
 var SB_SHOP_KEY='midas_live_shopstock';
 var SB_SHOP_TS_KEY='midas_live_shopstock_ts';
 var SB_SHOP_META_KEY='midas_live_shopstock_meta'; /* {baselineAt,applied:[],lastAt,lastInfo} 跟共用行同步 */
+var SB_ADJ_KEY='midas_live_stock_adjustments'; /* 管理員存貨調整 [{id,entryId,owner,name,deltaQty,unit,from,note,at,by}]，存共用行 data.adjustments */
+var SB_ADJ_TS_KEY='midas_live_stock_adjustments_ts';
 var SB_ADMINS=['peterlau1221@gmail.com','sgprotoys@gmail.com','peterlau1221+xiaobai@gmail.com'];
 var SB_AUTH_KEY='midas_live_auth';
 var SB_OWNER_KEY='midas_live_owner';
@@ -490,6 +492,8 @@ function sbWipeLocal(){
   localStorage.removeItem(SB_SHOP_KEY);
   localStorage.removeItem(SB_SHOP_TS_KEY);
   localStorage.removeItem(SB_SHOP_META_KEY);
+  localStorage.removeItem(SB_ADJ_KEY);
+  localStorage.removeItem(SB_ADJ_TS_KEY);
   localStorage.removeItem('midas_live_cloud_ts');
   localStorage.removeItem(SB_OTHER_KEY);
 }
@@ -583,9 +587,9 @@ function sbSyncStatus(state){
 window.addEventListener('offline',function(){if(SB_AUTH)sbSyncStatus('err');});
 window.addEventListener('online',function(){if(SB_AUTH){sbPush();sbPushShopStock();}});
 function sbSessKey(s){return [s.date||'',s.time||'',(s.hosts||[]).join(','),s.savedAt||''].join('|');}
-/* 共用鋪頭庫存：管理員先讀寫，存喺 midas_data id='shopstock' 一行 */
+/* 共用行 id='shopstock'：鋪頭庫存管理員先寫；存貨調整所有登入用戶都要讀（主播要見到調整後存貨） */
 function sbPullShopStock(){
-  if(!SB_AUTH||!sbIsAdmin(SB_AUTH.user.email))return true;
+  if(!SB_AUTH)return true;
   try{
     var x=new XMLHttpRequest();
     x.open('GET',SB_URL+'/rest/v1/midas_data?id=eq.shopstock&select=id,data',false);
@@ -595,11 +599,20 @@ function sbPullShopStock(){
     if(x.status!==200)return false;
     var rows=JSON.parse(x.responseText);
     if(!rows.length||!rows[0].data)return true; /* 未有人存過，保留本機，第一次改動會建立共用行 */
-    var cloud=rows[0].data,localTs=localStorage.getItem(SB_SHOP_TS_KEY)||'';
-    if(cloud.savedAt&&cloud.savedAt>localTs){
-      localStorage.setItem(SB_SHOP_KEY,JSON.stringify(cloud.items||[]));
-      localStorage.setItem(SB_SHOP_META_KEY,JSON.stringify({baselineAt:cloud.baselineAt||'',applied:Array.isArray(cloud.applied)?cloud.applied:[],lastAt:cloud.lastAt||'',lastInfo:cloud.lastInfo||''}));
-      localStorage.setItem(SB_SHOP_TS_KEY,cloud.savedAt);
+    var cloud=rows[0].data;
+    /* 調整：所有人讀，雲端新過本機就覆蓋（唔睇 savedAt 先後都以雲端為準，避免舊調整殘留） */
+    var adjTs=localStorage.getItem(SB_ADJ_TS_KEY)||'';
+    if(cloud.savedAt&&cloud.savedAt>=adjTs&&!(typeof sbShopDirty!=='undefined'&&sbShopDirty)){
+      localStorage.setItem(SB_ADJ_KEY,JSON.stringify(Array.isArray(cloud.adjustments)?cloud.adjustments:[]));
+      localStorage.setItem(SB_ADJ_TS_KEY,cloud.savedAt);
+    }
+    if(sbIsAdmin(SB_AUTH.user.email)){
+      var localTs=localStorage.getItem(SB_SHOP_TS_KEY)||'';
+      if(cloud.savedAt&&cloud.savedAt>localTs){
+        localStorage.setItem(SB_SHOP_KEY,JSON.stringify(cloud.items||[]));
+        localStorage.setItem(SB_SHOP_META_KEY,JSON.stringify({baselineAt:cloud.baselineAt||'',applied:Array.isArray(cloud.applied)?cloud.applied:[],lastAt:cloud.lastAt||'',lastInfo:cloud.lastInfo||''}));
+        localStorage.setItem(SB_SHOP_TS_KEY,cloud.savedAt);
+      }
     }
     return true;
   }catch(e){return false;}
@@ -694,14 +707,15 @@ function sbPushShopStock(changed){
     try{
       var items=[];try{items=JSON.parse(localStorage.getItem(SB_SHOP_KEY)||'[]');}catch(e){}
       var meta={};try{meta=JSON.parse(localStorage.getItem(SB_SHOP_META_KEY)||'{}');}catch(e){}
-      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||''};
+      var adjs=[];try{adjs=JSON.parse(localStorage.getItem(SB_ADJ_KEY)||'[]');}catch(e){}
+      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',adjustments:Array.isArray(adjs)?adjs:[]};
       var seq=++sbShopSeq;
       fetch(SB_URL+'/rest/v1/midas_data',{method:'POST',
         headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_AUTH.access_token,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
         body:JSON.stringify({id:'shopstock',data:data,updated_at:data.savedAt})})
         .then(function(r){
           if(seq!==sbShopSeq)return;
-          if(r.ok){sbShopDirty=false;localStorage.setItem(SB_SHOP_TS_KEY,data.savedAt);sbSyncStatus('ok');}
+          if(r.ok){sbShopDirty=false;localStorage.setItem(SB_SHOP_TS_KEY,data.savedAt);localStorage.setItem(SB_ADJ_TS_KEY,data.savedAt);sbSyncStatus('ok');}
           else{sbSyncStatus('err');sbScheduleRetry();}
         })
         .catch(function(){if(seq===sbShopSeq){sbSyncStatus('err');sbScheduleRetry();}});
@@ -1108,13 +1122,14 @@ function addLate(){
   var qty=Math.max(0.0001,toBig(num($('#lQty').value),fillU,{unit:unit,sub:sub0,per:per0}));
   var fromStock='';
   if(LATE_FROM_STOCK){
-    var all=stockList(),it=null;
+    var all=rawStockList(),it=null,eff=null;
     all.forEach(function(x){if(x.id===LATE_FROM_STOCK)it=x;});
+    stockList().forEach(function(x){if(x.id===LATE_FROM_STOCK)eff=x;});
     if(it){
-      qty=Math.min(qty,num(it.qty));
+      qty=Math.min(qty,eff?num(eff.qty):num(it.qty));
       fromStock=it.owner||'公司';
-      it.qty=Math.max(0,num(it.qty)-qty);
-      lsSet(K.stock,all.filter(function(x){return num(x.qty)>0.0001;}));
+      it.qty=Math.round((num(it.qty)-qty)*100000000)/100000000;
+      lsSet(K.stock,pruneStock(all));
     }
     LATE_FROM_STOCK='';
   }
@@ -1138,7 +1153,7 @@ function addLate(){
 function renderLate(){
   var lib=lsGet(K.goods,[]),lp=$('#lPick');
   if(lp){
-    var stockOpts=stockList().map(function(x){
+    var stockOpts=stockList().filter(function(x){return num(x.qty)>0.0001;}).map(function(x){
       return '<option value="S:'+x.id+'">'+esc(x.owner||'公司')+' · '+esc(x.name)+' '+qtyText(x.qty,x)+'（'+money(x.cost)+'）</option>';
     }).join('');
     lp.innerHTML='<option value="">— 選擇貨品 —</option>'+
@@ -1232,8 +1247,8 @@ function renderHostStock(){
   var el=$('#hostStock'); if(!el)return;
   var all=stockList();
   if(!all.length||!S.hosts.length){el.style.display='none';el.innerHTML='';return;}
-  var mine=all.filter(function(x){return S.hosts.indexOf(x.owner)>=0;});
-  var comp=all.filter(function(x){return x.owner==='公司';});
+  var mine=all.filter(function(x){return S.hosts.indexOf(x.owner)>=0&&num(x.qty)>0.0001;});
+  var comp=all.filter(function(x){return x.owner==='公司'&&num(x.qty)>0.0001;});
   if(!mine.length&&!comp.length){el.style.display='none';el.innerHTML='';return;}
   function block(title,list){
     if(!list.length)return '';
@@ -1241,7 +1256,9 @@ function renderHostStock(){
       var u=(x.sub&&num(x.per)>1)?x.sub:(x.unit||'件');
       var shown=(x.sub&&u===x.sub)?Math.round(num(x.qty)*num(x.per)*1000)/1000:num(x.qty);
       return '<tr><td><b>'+esc(x.name)+'</b><div class="mini">'+money(x.cost)+'/'+esc(x.unit||'件')+
-        (x.from?'　來自 '+esc(x.from):'')+'<br>庫存 '+qtyText(x.qty,x)+'</div></td>'+
+        (x.from?'　來自 '+esc(x.from):'')+'<br>庫存 '+qtyText(x.qty,x)
+        +(x._adjDelta?'（管理員已調整 '+(x._adjDelta>0?'+':'')+fmtQty(x._adjDelta)+' '+esc(x.unit||'件')+'）':'')
+        +'</div></td>'+
         '<td class="n" style="width:116px">'+
           '<select id="hsu_'+x.id+'" onchange="chgHostUnit(\''+x.id+'\')" style="width:56px;display:inline-block;padding:6px 2px;font-size:12px">'+unitOpts(x,u)+'</select>'+
           '<input type="number" min="0.01" step="any" value="'+shown+'" id="hsq_'+x.id+'" style="width:54px;display:inline-block;text-align:right;padding:6px 4px">'+
@@ -1276,18 +1293,19 @@ function chgHostUnit(id){
   inp.value=shown||'';
 }
 function takeHostStock(id){
-  var all=stockList(),it=null;
+  var all=rawStockList(),it=null,eff=null;
   all.forEach(function(x){if(x.id===id)it=x;});
-  if(!it)return;
+  stockList().forEach(function(x){if(x.id===id)eff=x;});
+  if(!it||!eff)return;
   var inp=$('#hsq_'+id),sel=$('#hsu_'+id);
   var u=(sel&&sel.value)||(it.sub&&num(it.per)>1?it.sub:it.unit)||'件';
-  var q=inp?toBig(inp.value,u,it):num(it.qty);
-  q=Math.max(0.01,Math.min(q,num(it.qty)));
+  var q=inp?toBig(inp.value,u,it):num(eff.qty);
+  q=Math.max(0.01,Math.min(q,num(eff.qty)));
   q=Math.round(q*100000000)/100000000;
   S.goods.push({gid:uid(),name:it.name,cost:num(it.cost),qty:q,unit:it.unit||'件',
     sub:it.sub||'',per:num(it.per)||1,src:'carry',from:(it.owner||'公司')});
-  it.qty=Math.max(0,num(it.qty)-q);
-  lsSet(K.stock,all.filter(function(x){return num(x.qty)>0.0001;}));
+  it.qty=Math.round((num(it.qty)-q)*100000000)/100000000;
+  lsSet(K.stock,pruneStock(all));
   saveDraft();renderAll();renderStk();renderHostStock();
   showToast('已領入「'+(S.title||'未命名場次')+'」：'+qtyText(q,it)+' · '+it.name);
 }
@@ -1301,22 +1319,23 @@ function hostHoldings(){
   });
 }
 function bringAllHostStock(){
-  var all=stockList(),mine=all.filter(function(x){
+  var mine=stockList().filter(function(x){
     return S.hosts.indexOf(x.owner)>=0&&num(x.qty)>0.0001;
   });
   if(!mine.length){showToast('冇存貨要帶入');return;}
+  var all=rawStockList();
   mine.forEach(function(it){
     S.goods.push({gid:uid(),name:it.name,cost:num(it.cost),qty:num(it.qty),unit:it.unit||'件',
       sub:it.sub||'',per:num(it.per)||1,src:'carry',from:(it.owner||'公司')});
-    it.qty=0;
+    all.forEach(function(x){if(x.id===it.id)x.qty=Math.round((num(x.qty)-num(it.qty))*100000000)/100000000;});
   });
-  lsSet(K.stock,all.filter(function(x){return num(x.qty)>0.0001;}));
+  lsSet(K.stock,pruneStock(all));
   saveDraft();renderAll();renderHostStock();
   showToast('已帶入全部存貨（'+mine.length+' 款）入本場');
 }
 /* 刪走/放棄已帶入嘅存貨時退返庫存，唔好唔見咗 */
 function returnCarryToStock(g){
-  var all=stockList(),owner=g.from||'公司',found=null;
+  var all=rawStockList(),owner=g.from||'公司',found=null;
   all.forEach(function(x){
     if((x.owner||'公司')===owner&&x.name===g.name&&Math.abs(num(x.cost)-num(g.cost))<0.001)found=x;
   });
@@ -1385,11 +1404,102 @@ function updateShopHint(){
       (over?'　⚠ 領嘅數量多過鋪頭剩餘':'');
   });
 }
-function stockList(){
+/* ===== 管理員存貨調整 =====
+   調整按存貨 entry id 配對（冇 id 先用 owner+name+from）；entry 帶入/移除後調整自動失效，唔會重複扣。
+   stockList() 回傳「有效數量」（原始 + 調整）；改原始庫存要用 rawStockList()，唔好將有效數寫返入原始。 */
+function rawStockList(){
   return lsGet(K.stock,[]).map(function(x){
     if(!x.owner)x.owner=x.host||'公司';
     return x;
   });
+}
+function stockAdjustments(){
+  var a=lsGet(SB_ADJ_KEY,[]);
+  return Array.isArray(a)?a:[];
+}
+function saveStockAdjustments(a){
+  localStorage.setItem(SB_ADJ_KEY,JSON.stringify(a));
+  sbPushShopStock(true); /* 只有管理員寫得入共用行 */
+}
+function adjMatchesEntry(adj,x){
+  if(adj.entryId)return !!x.id&&adj.entryId===x.id;
+  if((adj.owner||'公司')!==(x.owner||'公司'))return false;
+  if(String(adj.name||'').trim()!==String(x.name||'').trim())return false;
+  if(adj.from&&String(adj.from)!==String(x.from||''))return false;
+  if(adj.unit&&(x.unit||'件')!==adj.unit)return false;
+  return true;
+}
+/* 每條調整只套落第一個配對 entry，避免同名多行重複套用 */
+function adjDeltaMap(raw){
+  var map={},used={};
+  stockAdjustments().forEach(function(adj){
+    for(var i=0;i<raw.length;i++){
+      if(used[adj.id])break;
+      if(adjMatchesEntry(adj,raw[i])){
+        used[adj.id]=1;
+        var k=raw[i].id||('idx'+i);
+        map[k]=(map[k]||0)+num(adj.deltaQty);
+        break;
+      }
+    }
+  });
+  return map;
+}
+function effQtyOf(x,map,i){
+  var d=map?num(map[x.id||('idx'+i)]):0;
+  return Math.round((num(x.qty)+d)*100000000)/100000000;
+}
+function stockList(){
+  var raw=rawStockList(),map=adjDeltaMap(raw);
+  return raw.map(function(x,i){
+    var c=JSON.parse(JSON.stringify(x));
+    c._rawQty=num(x.qty);
+    c._adjDelta=num(map[x.id||('idx'+i)]);
+    c.qty=Math.round((num(x.qty)+c._adjDelta)*100000000)/100000000;
+    return c;
+  });
+}
+/* 帶入後保留 entry 條件：有效數仲有剩（原始可變負，調整抵銷），或原始仲有剩（調整扣晒嘅墓碑，退貨入返先對得返） */
+function keepStockEntry(x,map,i){
+  return effQtyOf(x,map,i)>0.0001||num(x.qty)>0.0001;
+}
+function pruneStock(raw){
+  var map=adjDeltaMap(raw);
+  return raw.filter(function(x,i){return keepStockEntry(x,map,i);});
+}
+function adjustHolding(id){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  var it=null;stockList().forEach(function(x){if(x.id===id)it=x;});
+  if(!it)return;
+  var unit=it.unit||'件';
+  var inp=prompt('調整存貨數量\n\n'+(it.owner||'公司')+' · '+it.name
+    +'\n而家有效數量：'+fmtQty(it.qty)+' '+unit
+    +(it._adjDelta?'（原始 '+fmtQty(it._rawQty)+'，已調整 '+(it._adjDelta>0?'+':'')+fmtQty(it._adjDelta)+'）':'')
+    +'\n\n請輸入調整後嘅正確數量（'+unit+'）：',fmtQty(it.qty));
+  if(inp===null)return;
+  var target=num(inp);
+  if(isNaN(parseFloat(inp))||target<0){alert('數量唔啱，請輸入 0 或以上嘅數字');return;}
+  var delta=Math.round((target-num(it.qty))*100000000)/100000000;
+  if(!delta){showToast('數量冇變，唔使調整');return;}
+  var note=prompt('調整原因／備註（可留空）：','')||'';
+  var a=stockAdjustments();
+  a.push({id:uid(),entryId:it.id||'',owner:it.owner||'公司',name:it.name,
+    deltaQty:delta,unit:unit,from:it.from||'',note:note.trim(),
+    at:new Date().toISOString(),by:SB_AUTH.user.email});
+  saveStockAdjustments(a);
+  renderStk();renderHostStock();
+  showToast('已調整：'+it.name+' '+(delta>0?'+':'')+fmtQty(delta)+' '+unit+' → '+fmtQty(target)+' '+unit);
+}
+function delAdjustment(id){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  var a=stockAdjustments(),adj=null;
+  a.forEach(function(x){if(x.id===id)adj=x;});
+  if(!adj)return;
+  if(!confirm('刪除呢條調整（還原數量）？\n\n'+(adj.owner||'')+' · '+adj.name+' '
+    +(num(adj.deltaQty)>0?'+':'')+fmtQty(adj.deltaQty)+' '+(adj.unit||'件')
+    +(adj.note?'\n備註：'+adj.note:'')))return;
+  saveStockAdjustments(a.filter(function(x){return x.id!==id;}));
+  renderStk();renderHostStock();showToast('已刪除調整');
 }
 function fmtQty(n){n=num(n);return String(Math.round(n*1000)/1000);}
 function shopStockList(){
@@ -1610,7 +1720,7 @@ function renderStk(){
   var el=$('#p-stock'); if(!el)return;
   if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email))){el.innerHTML='';return;}
   var shop=shopStockList();
-  var all=stockList();
+  var all=stockList().filter(function(x){return Math.abs(num(x.qty))>0.0001;});
   var drafts=(typeof SP!=='undefined'&&Array.isArray(SP))?SP:[];
 
   /* 彙總（按貨品名） */
@@ -1714,15 +1824,36 @@ function renderStk(){
       var rows=owners[o],val=rows.reduce(function(a,x){return a+num(x.qty)*num(x.cost);},0);
       var title=o==='公司'?'公司／鋪頭退回':o;
       return '<div class="invsub">'+esc(title)+' <span class="pill">'+rows.length+' 款 · '+money(val)+'</span></div>'
-        +'<div class="tblwrap"><table><tr><th>貨品</th><th class="n">數量</th><th class="n">成本／件</th><th class="n">總值</th><th>來源</th></tr>'
+        +'<div class="tblwrap"><table><tr><th>貨品</th><th class="n">數量（有效）</th><th class="n">成本／件</th><th class="n">總值</th><th>來源</th><th></th></tr>'
         +rows.map(function(x){
-          return '<tr><td><b>'+esc(x.name)+'</b></td>'
-            +'<td class="n">'+fmtQty(x.qty)+' '+esc(x.unit||'件')+'</td>'
+          return '<tr><td><b>'+esc(x.name)+'</b>'
+            +(x._adjDelta?'<div class="mini">原始 '+fmtQty(x._rawQty)+'，管理員調整 '+(x._adjDelta>0?'+':'')+fmtQty(x._adjDelta)+'</div>':'')
+            +'</td>'
+            +'<td class="n"'+(num(x.qty)<0?' style="color:#c0392b;font-weight:700"':'')+'>'+fmtQty(x.qty)+' '+esc(x.unit||'件')+'</td>'
             +'<td class="n">'+money(x.cost)+'</td>'
             +'<td class="n">'+money(num(x.qty)*num(x.cost))+'</td>'
-            +'<td class="mini">'+esc(x.from||'—')+'</td></tr>';
+            +'<td class="mini">'+esc(x.from||'—')+'</td>'
+            +'<td class="n" style="width:58px"><button class="btn ghost sm" onclick="adjustHolding(\''+x.id+'\')">調整</button></td></tr>';
         }).join('')+'</table></div>';
     }).join('');
+  }
+  html+='</div>';
+
+  /* 存貨調整記錄（管理員） */
+  var adjs=stockAdjustments(),rawAll=rawStockList();
+  html+='<div class="card"><h2>存貨調整記錄 <span class="pill">'+adjs.length+' 條</span></h2>'
+    +'<p class="hint">主播入錯數（例如賣咗存貨但當新貨入）時，喺上面主播持有嗰行撳「調整」，輸入正確數量就得；調整會即時反映喺所有人嘅存貨數量，存貨帶入下一場後自動失效，唔會重複扣。刪走調整即還原。</p>';
+  if(!adjs.length)html+='<div class="empty">未有調整記錄</div>';
+  else{
+    html+='<div class="tblwrap"><table><tr><th>主播／貨品</th><th class="n">調整</th><th>備註／時間</th><th></th></tr>'
+      +adjs.slice().reverse().map(function(adj){
+        var alive=rawAll.some(function(x){return adjMatchesEntry(adj,x);});
+        return '<tr><td><b>'+esc(adj.owner||'公司')+'</b> · '+esc(adj.name)
+          +(alive?'':'<div class="mini">已失效（存貨已帶入／移除）</div>')+'</td>'
+          +'<td class="n">'+(num(adj.deltaQty)>0?'+':'')+fmtQty(adj.deltaQty)+' '+esc(adj.unit||'件')+'</td>'
+          +'<td class="mini">'+esc(adj.note||'—')+'<br>'+esc(String(adj.at||'').slice(0,16).replace('T',' '))+'</td>'
+          +'<td class="n" style="width:58px"><button class="btn ghost sm" onclick="delAdjustment(\''+adj.id+'\')">刪除</button></td></tr>';
+      }).join('')+'</table></div>';
   }
   html+='</div>';
 
@@ -1754,24 +1885,25 @@ function chgStkUnit(id){
   inp.value=shown||'';
 }
 function takeStock(id){
-  var all=stockList(), it=null;
+  var all=rawStockList(), it=null, eff=null;
   all.forEach(function(x){if(x.id===id)it=x;});
-  if(!it)return;
+  stockList().forEach(function(x){if(x.id===id)eff=x;});
+  if(!it||!eff)return;
   var el=$('#stq_'+id), ue=$('#stu_'+id);
   var u=(ue&&ue.value)||it.unit||'件';
-  var q=el?toBig(el.value,u,it):num(it.qty);
-  q=Math.max(0.01,Math.min(q,num(it.qty)));
+  var q=el?toBig(el.value,u,it):num(eff.qty);
+  q=Math.max(0.01,Math.min(q,num(eff.qty)));
   q=Math.round(q*100000000)/100000000;
   S.goods.push({gid:uid(),name:it.name,cost:num(it.cost),qty:q,unit:it.unit||'件',
     sub:it.sub||'',per:num(it.per)||1,
     src:'carry',from:(it.owner||'公司')});
-  it.qty=num(it.qty)-q;
-  lsSet(K.stock,all.filter(function(x){return num(x.qty)>0;}));
+  it.qty=Math.round((num(it.qty)-q)*100000000)/100000000;
+  lsSet(K.stock,pruneStock(all));
   saveDraft();renderAll();renderStk();
   showToast('已領入「'+(S.title||'未命名場次')+'」：'+qtyText(q,it)+' · '+it.name+'（來自 '+(it.owner||'公司')+'）');
 }
 function delStock(id){
-  var all=stockList(), it=null;
+  var all=rawStockList(), it=null;
   all.forEach(function(x){if(x.id===id)it=x;});
   if(!it)return;
   if(!confirm('移除「'+it.name+'」'+qtyText(it.qty,it)+'？\n（貨已賣出或者已處理完，就用呢個）'))return;
