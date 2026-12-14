@@ -1303,6 +1303,55 @@ function addShopStock(){
   else a.push({id:uid(),name:name,qty:qty,unit:unit,cost:cost});
   saveShopStock(a);renderStk();showToast('已加入鋪頭庫存：'+name);
 }
+/* 批量入鋪頭庫存：每行「貨品名, 數量, 單位, 成本」，單位/成本可省略；
+   亦接受 Excel 貼上（Tab 分隔）同空格格式「貨品名 數量 單位 成本」 */
+function parseBulkShopStock(text){
+  var rows=[],errors=[];
+  String(text||'').split(/\r?\n/).forEach(function(raw,i){
+    var line=raw.trim();
+    if(!line)return;
+    if(/(貨品|名稱|品名)/.test(line)&&/(數量|qty)/i.test(line))return; /* 表頭 */
+    var name='',qty=null,unit='件',cost=0;
+    var parts=line.split(/[\t,，;；|]+/).map(function(p){return p.trim();}).filter(function(p){return p!=='';});
+    if(parts.length>=2){
+      name=parts[0];qty=parseFloat(String(parts[1]).replace(/[$,]/g,''));
+      if(parts[2]&&isNaN(parseFloat(parts[2])))unit=parts[2];
+      else if(parts[2])cost=parseFloat(String(parts[2]).replace(/[$,]/g,''));
+      if(parts[3])cost=parseFloat(String(parts[3]).replace(/[$,]/g,''));
+    }else{
+      var m=line.match(/^(.+?)\s+(\d+(?:\.\d+)?)\s*(件|包|盒|箱|套|個|張|卷|本)(?:\s+\$?(\d+(?:\.\d+)?))?$/)
+        ||line.match(/^(.+)\s+(\d+(?:\.\d+)?)(?:\s+\$?(\d+(?:\.\d+)?))?$/);
+      if(!m){errors.push('第 '+(i+1)+' 行睇唔明：'+line);return;}
+      name=m[1].trim();qty=parseFloat(m[2]);
+      if(m.length===5){unit=m[3];cost=m[4]?parseFloat(m[4]):0;}
+      else cost=m[3]?parseFloat(m[3]):0;
+    }
+    if(!name||qty===null||isNaN(qty)||qty<0){errors.push('第 '+(i+1)+' 行數量有問題：'+line);return;}
+    if(isNaN(cost)||cost<0)cost=0;
+    rows.push({name:name,qty:qty,unit:unit||'件',cost:cost});
+  });
+  return {rows:rows,errors:errors};
+}
+function bulkShopStock(){
+  var ta=$('#ssBulk');if(!ta)return;
+  var parsed=parseBulkShopStock(ta.value);
+  if(parsed.errors.length){alert('有行入唔到，請改好再試：\n\n'+parsed.errors.join('\n'));return;}
+  if(!parsed.rows.length){alert('請先貼上庫存，每行一款：貨品名, 數量, 單位, 成本');return;}
+  var mode=($('#ssBulkMode')||{}).value||'set';
+  var preview=parsed.rows.map(function(r){
+    return '・'+r.name+'　'+fmtQty(r.qty)+' '+r.unit+(r.cost?'　成本 $'+r.cost:'');
+  }).join('\n');
+  if(!confirm('批量入鋪頭庫存（'+(mode==='set'?'設定為以下數量':'加到現有數量')+'），共 '+parsed.rows.length+' 行：\n\n'+preview+'\n\n確認入庫？'))return;
+  var a=shopStockList();
+  parsed.rows.forEach(function(r){
+    var ex=null;
+    a.forEach(function(x){if(String(x.name||'').trim()===r.name&&(x.unit||'件')===r.unit)ex=x;});
+    if(ex){ex.qty=(mode==='set')?r.qty:num(ex.qty)+r.qty;if(r.cost)ex.cost=r.cost;}
+    else a.push({id:uid(),name:r.name,qty:r.qty,unit:r.unit,cost:r.cost});
+  });
+  saveShopStock(a);renderStk();
+  showToast('已批量入庫 '+parsed.rows.length+' 行');
+}
 function updShopStock(id,field,val){
   var a=shopStockList();
   a.forEach(function(x){
@@ -1522,6 +1571,13 @@ function renderStk(){
     +'<div style="flex:.7"><label>單位</label><input type="text" id="ssUnit" list="shopUnitList" value="件"></div>'
     +'<div><label>成本／每件（可選）</label><input type="number" id="ssCost" inputmode="decimal" step="0.01" min="0" placeholder="0"></div></div>'
     +'<button class="btn full" onclick="addShopStock()">＋ 加入鋪頭庫存</button>'
+    +'<div class="sep"></div>'
+    +'<div class="field"><label>批量入庫（貼上，一行一款）</label>'
+    +'<textarea id="ssBulk" rows="5" style="width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:#fbfbfd;color:var(--ink);box-sizing:border-box" placeholder="貨品名, 數量, 單位, 成本&#10;例：RiftBound Set 2, 3, 箱, 9800&#10;例：One Piece OP-05, 12, 盒, 850&#10;單位同成本可省略；Excel 複製貼上都得"></textarea></div>'
+    +'<div class="row field"><div><label>入庫方式</label><select id="ssBulkMode">'
+    +'<option value="set">設定為貼上嘅數量（全庫盤點用）</option>'
+    +'<option value="add">加到現有數量（新入貨用）</option></select></div></div>'
+    +'<button class="btn ghost full" onclick="bulkShopStock()">批量入庫（入之前會畀你確認）</button>'
     +'<div class="sep"></div>';
   if(!shop.length)html+='<div class="empty">未入鋪頭庫存<br><span class="mini">喺上面加入鋪頭而家剩返嘅貨</span></div>';
   else{
