@@ -1467,26 +1467,57 @@ function pruneStock(raw){
   var map=adjDeltaMap(raw);
   return raw.filter(function(x,i){return keepStockEntry(x,map,i);});
 }
+var ADJ_CTX=null;
 function adjustHolding(id){
   if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
   var it=null;stockList().forEach(function(x){if(x.id===id)it=x;});
   if(!it)return;
   var unit=it.unit||'件';
-  var inp=prompt('調整存貨數量\n\n'+(it.owner||'公司')+' · '+it.name
-    +'\n而家有效數量：'+fmtQty(it.qty)+' '+unit
-    +(it._adjDelta?'（原始 '+fmtQty(it._rawQty)+'，已調整 '+(it._adjDelta>0?'+':'')+fmtQty(it._adjDelta)+'）':'')
-    +'\n\n請輸入調整後嘅正確數量（'+unit+'）：',fmtQty(it.qty));
-  if(inp===null)return;
+  ADJ_CTX={it:it,unit:unit};
+  var old=document.getElementById('adjModal');if(old)old.remove();
+  var d=document.createElement('div');
+  d.id='adjModal';
+  d.style.cssText='position:fixed;inset:0;z-index:9998;background:rgba(20,26,46,.72);display:flex;align-items:center;justify-content:center;padding:20px';
+  d.innerHTML='<div style="background:#fff;border-radius:16px;padding:24px;max-width:380px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.4)">'
+    +'<h2 style="margin:0 0 8px;font-size:19px">調整存貨數量</h2>'
+    +'<p style="margin:0 0 4px;font-size:15px;font-weight:700">'+esc(it.owner||'公司')+' · '+esc(it.name)+'</p>'
+    +'<p style="margin:0 0 16px;color:#666;font-size:14px">而家有效數量：'+fmtQty(it.qty)+' '+esc(unit)
+    +(it._adjDelta?'（原始 '+fmtQty(it._rawQty)+'，已調整 '+(it._adjDelta>0?'+':'')+fmtQty(it._adjDelta)+'）':'')+'</p>'
+    +'<label style="font-size:13px;color:#555">調整後正確數量（'+esc(unit)+'）</label>'
+    +'<input id="adjQty" type="number" step="any" min="0" inputmode="decimal" value="'+fmtQty(it.qty)+'" style="width:100%;box-sizing:border-box;padding:12px;margin:4px 0 12px;border:1px solid #ccc;border-radius:8px;font-size:16px">'
+    +'<label style="font-size:13px;color:#555">調整原因／備註（可留空）</label>'
+    +'<input id="adjNote" type="text" placeholder="例：14/12 補扣存貨" style="width:100%;box-sizing:border-box;padding:12px;margin:4px 0 6px;border:1px solid #ccc;border-radius:8px;font-size:16px" onkeydown="if(event.key===\'Enter\')confirmAdjustHolding()">'
+    +'<p id="adjMsg" style="min-height:20px;margin:6px 0;color:#c0392b;font-size:14px"></p>'
+    +'<div style="display:flex;gap:10px">'
+    +'<button onclick="closeAdjustHolding()" style="flex:1;padding:13px;border:1px solid #ccc;border-radius:8px;background:#fff;color:#333;font-size:16px;font-weight:700;cursor:pointer">取消</button>'
+    +'<button onclick="confirmAdjustHolding()" style="flex:1;padding:13px;border:0;border-radius:8px;background:#6b46c1;color:#fff;font-size:16px;font-weight:700;cursor:pointer">確認調整</button>'
+    +'</div></div>';
+  d.addEventListener('click',function(e){if(e.target===d)closeAdjustHolding();});
+  document.body.appendChild(d);
+  var q=document.getElementById('adjQty');if(q){q.focus();q.select();}
+}
+function closeAdjustHolding(){
+  var d=document.getElementById('adjModal');if(d)d.remove();
+  ADJ_CTX=null;
+}
+function confirmAdjustHolding(){
+  if(!ADJ_CTX||!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  var it=ADJ_CTX.it,unit=ADJ_CTX.unit;
+  var inp=(document.getElementById('adjQty')||{}).value;
+  var note=((document.getElementById('adjNote')||{}).value||'').trim();
   var target=num(inp);
-  if(isNaN(parseFloat(inp))||target<0){alert('數量唔啱，請輸入 0 或以上嘅數字');return;}
+  if(isNaN(parseFloat(inp))||target<0){
+    var m=document.getElementById('adjMsg');if(m)m.textContent='數量唔啱，請輸入 0 或以上嘅數字';
+    return;
+  }
   var delta=Math.round((target-num(it.qty))*100000000)/100000000;
-  if(!delta){showToast('數量冇變，唔使調整');return;}
-  var note=prompt('調整原因／備註（可留空）：','')||'';
+  if(!delta){closeAdjustHolding();showToast('數量冇變，唔使調整');return;}
   var a=stockAdjustments();
   a.push({id:uid(),entryId:it.id||'',owner:it.owner||'公司',name:it.name,
-    deltaQty:delta,unit:unit,from:it.from||'',note:note.trim(),
+    deltaQty:delta,unit:unit,from:it.from||'',note:note,
     at:new Date().toISOString(),by:SB_AUTH.user.email});
   saveStockAdjustments(a);
+  closeAdjustHolding();
   renderStk();renderHostStock();
   showToast('已調整：'+it.name+' '+(delta>0?'+':'')+fmtQty(delta)+' '+unit+' → '+fmtQty(target)+' '+unit);
 }
