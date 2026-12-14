@@ -438,7 +438,10 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){aler
 /* ===== 雲端同步 + 登入（Supabase）===== */
 var SB_URL='https://vugetcgmzdvzpghkqntl.supabase.co';
 var SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ1Z2V0Y2dtemR2enBnaGtxbnRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzQ5MjAsImV4cCI6MjExMjgxMDkyMH0.TEa5wr0QNxFGEyw6lUPmwZ9YJe12Xc39Mr3LhwnXOmk';
-var SB_KEYS=['midas_live_drafts','midas_live_sessions','midas_live_goods','midas_live_tiers','midas_live_stock','midas_live_hosts','midas_live_shopstock'];
+var SB_KEYS=['midas_live_drafts','midas_live_sessions','midas_live_goods','midas_live_tiers','midas_live_stock','midas_live_hosts'];
+/* 鋪頭庫存唔跟個人行同步，改用共用行 id='shopstock'，三個管理員共用一份 */
+var SB_SHOP_KEY='midas_live_shopstock';
+var SB_SHOP_TS_KEY='midas_live_shopstock_ts';
 var SB_ADMINS=['peterlau1221@gmail.com','sgprotoys@gmail.com','peterlau1221+xiaobai@gmail.com'];
 var SB_AUTH_KEY='midas_live_auth';
 var SB_OWNER_KEY='midas_live_owner';
@@ -481,6 +484,8 @@ var SB_AUTH=(function(){
 })();
 function sbWipeLocal(){
   SB_KEYS.forEach(function(k){localStorage.removeItem(k);});
+  localStorage.removeItem(SB_SHOP_KEY);
+  localStorage.removeItem(SB_SHOP_TS_KEY);
   localStorage.removeItem('midas_live_cloud_ts');
   localStorage.removeItem(SB_OTHER_KEY);
 }
@@ -572,10 +577,31 @@ function sbSyncStatus(state){
     :'同步緊…';
 }
 window.addEventListener('offline',function(){if(SB_AUTH)sbSyncStatus('err');});
-window.addEventListener('online',function(){if(SB_AUTH)sbPush();});
+window.addEventListener('online',function(){if(SB_AUTH){sbPush();sbPushShopStock();}});
 function sbSessKey(s){return [s.date||'',s.time||'',(s.hosts||[]).join(','),s.savedAt||''].join('|');}
+/* 共用鋪頭庫存：管理員先讀寫，存喺 midas_data id='shopstock' 一行 */
+function sbPullShopStock(){
+  if(!SB_AUTH||!sbIsAdmin(SB_AUTH.user.email))return true;
+  try{
+    var x=new XMLHttpRequest();
+    x.open('GET',SB_URL+'/rest/v1/midas_data?id=eq.shopstock&select=id,data',false);
+    x.setRequestHeader('apikey',SB_KEY);
+    x.setRequestHeader('Authorization','Bearer '+SB_AUTH.access_token);
+    x.send();
+    if(x.status!==200)return false;
+    var rows=JSON.parse(x.responseText);
+    if(!rows.length||!rows[0].data)return true; /* 未有人存過，保留本機，第一次改動會建立共用行 */
+    var cloud=rows[0].data,localTs=localStorage.getItem(SB_SHOP_TS_KEY)||'';
+    if(cloud.savedAt&&cloud.savedAt>localTs){
+      localStorage.setItem(SB_SHOP_KEY,JSON.stringify(cloud.items||[]));
+      localStorage.setItem(SB_SHOP_TS_KEY,cloud.savedAt);
+    }
+    return true;
+  }catch(e){return false;}
+}
 function sbPull(){
   if(!SB_AUTH)return;
+  var shopOk=sbPullShopStock();
   try{
     var admin=sbIsAdmin(SB_AUTH.user.email);
     var url=SB_URL+'/rest/v1/midas_data?select=id,data'+(admin?'':'&id=eq.'+encodeURIComponent(SB_AUTH.user.id));
@@ -586,16 +612,16 @@ function sbPull(){
     x.send();
     if(x.status!==200){sbSyncStatus('err');return;}
     var rows=JSON.parse(x.responseText);
-    if(!rows.length){sbSyncStatus('ok');return;}
+    if(!rows.length){sbSyncStatus(shopOk?'ok':'err');return;}
     var own=null,others=[];
     rows.forEach(function(r){
-      if(!r.data)return;
+      if(!r.data||r.id==='shopstock')return;
       if(r.id===SB_AUTH.user.id)own=r.data;else others.push(r.data);
     });
     var newest='';
-    rows.forEach(function(r){if(r.data&&r.data.savedAt>newest)newest=r.data.savedAt;});
+    rows.forEach(function(r){if(r.id!=='shopstock'&&r.data&&r.data.savedAt>newest)newest=r.data.savedAt;});
     var localTs=localStorage.getItem('midas_live_cloud_ts')||'';
-    if(!newest||newest<=localTs){sbSyncStatus('ok');return;}
+    if(!newest||newest<=localTs){sbSyncStatus(shopOk?'ok':'err');return;}
     if(own){
       SB_KEYS.forEach(function(k){if(own[k]!==undefined)localStorage.setItem(k,JSON.stringify(own[k]));});
     }
@@ -620,11 +646,11 @@ function sbPull(){
       localStorage.setItem(SB_OTHER_KEY,JSON.stringify(other));
     }
     localStorage.setItem('midas_live_cloud_ts',newest);
-    sbSyncStatus('ok');
+    sbSyncStatus(shopOk?'ok':'err');
   }catch(e){sbSyncStatus('err');}
 }
 var sbTimer=null,sbRetryTimer=null,sbPushSeq=0;
-function sbScheduleRetry(){clearTimeout(sbRetryTimer);sbRetryTimer=setTimeout(function(){if(SB_AUTH)sbPush();},20000);}
+function sbScheduleRetry(){clearTimeout(sbRetryTimer);sbRetryTimer=setTimeout(function(){if(SB_AUTH){sbPush();sbPushShopStock();}},20000);}
 function sbPush(){
   if(!SB_AUTH)return;
   sbSyncStatus('syncing');
@@ -653,6 +679,29 @@ function sbPush(){
     }catch(e){sbSyncStatus('err');sbScheduleRetry();}
   },1200);
 }
+var sbShopTimer=null,sbShopSeq=0,sbShopDirty=false;
+function sbPushShopStock(changed){
+  if(changed)sbShopDirty=true;
+  if(!SB_AUTH||!sbIsAdmin(SB_AUTH.user.email)||!sbShopDirty)return;
+  sbSyncStatus('syncing');
+  clearTimeout(sbShopTimer);
+  sbShopTimer=setTimeout(function(){
+    try{
+      var items=[];try{items=JSON.parse(localStorage.getItem(SB_SHOP_KEY)||'[]');}catch(e){}
+      var data={savedAt:new Date().toISOString(),items:items};
+      var seq=++sbShopSeq;
+      fetch(SB_URL+'/rest/v1/midas_data',{method:'POST',
+        headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_AUTH.access_token,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
+        body:JSON.stringify({id:'shopstock',data:data,updated_at:data.savedAt})})
+        .then(function(r){
+          if(seq!==sbShopSeq)return;
+          if(r.ok){sbShopDirty=false;localStorage.setItem(SB_SHOP_TS_KEY,data.savedAt);sbSyncStatus('ok');}
+          else{sbSyncStatus('err');sbScheduleRetry();}
+        })
+        .catch(function(){if(seq===sbShopSeq){sbSyncStatus('err');sbScheduleRetry();}});
+    }catch(e){sbSyncStatus('err');sbScheduleRetry();}
+  },1200);
+}
 if(SB_AUTH){
   var _owner=localStorage.getItem(SB_OWNER_KEY)||'';
   if(_owner!==SB_AUTH.user.id&&!(_owner===''&&sbIsAdmin(SB_AUTH.user.email)))sbWipeLocal();
@@ -663,7 +712,7 @@ if(SB_AUTH){
   sbShowLogin();
 }
 var _lsSet=lsSet;
-lsSet=function(k,v){_lsSet(k,v);if(SB_KEYS.indexOf(k)>=0)sbPush();};
+lsSet=function(k,v){_lsSet(k,v);if(k===SB_SHOP_KEY)sbPushShopStock(true);else if(SB_KEYS.indexOf(k)>=0)sbPush();};
 
 /* ===== 結算圖（WhatsApp 分享）===== */
 function settleImage(rec){
