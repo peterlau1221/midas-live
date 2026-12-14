@@ -69,6 +69,21 @@ tr:last-child td{border-bottom:0}
 .hint{font-size:11.5px;color:#8e8e96;line-height:1.55;margin:8px 0 0}
 .sep{height:1px;background:var(--line);margin:12px 0}
 .mini{font-size:12px;color:var(--sub)}
+.statseg{display:flex;gap:6px;margin-bottom:12px}
+.statseg button{flex:1;border:0;background:#f0f0f4;color:#55555f;padding:8px 4px;border-radius:999px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
+.statseg button.on{background:var(--pri);color:#fff}
+.statgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px}
+.statbox{background:#fbfbfd;border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.statbox .lb{font-size:11px;color:var(--sub);font-weight:700}
+.statbox .vl{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.statbox .vl.neg{color:var(--bad)}
+.barchart{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid var(--line);padding-top:14px}
+.barchart .bc{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.barchart .bar{width:100%;max-width:26px;background:linear-gradient(180deg,#e0b32a,#a87b00);border-radius:3px 3px 0 0;min-height:0}
+.barchart .bar.zero{background:#e8e8ee}
+.barlabels{display:flex;gap:2px;margin-top:3px}
+.barlabels span{flex:1;min-width:0;text-align:center;font-size:9px;color:var(--sub);overflow:hidden}
+
 .sheetcard{background:linear-gradient(135deg,#faf7ff,#fff);border:1px solid #e8dffb}
 .x{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:#fff;color:#b52c2c;font-weight:800;font-size:14px;line-height:1;padding:0}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;min-height:26px}
@@ -331,6 +346,16 @@ tr:last-child td{border-bottom:0}
 
   <!-- ④ 記錄 -->
   <section id="p-rec" hidden>
+    <div class="card">
+      <h2>統計 <span class="pill" id="statRange"></span></h2>
+      <div class="statseg" id="statSeg">
+        <button data-p="week" onclick="setStatPeriod('week')">本週</button>
+        <button data-p="last7" onclick="setStatPeriod('last7')">近7日</button>
+        <button data-p="month" onclick="setStatPeriod('month')">本月</button>
+        <button data-p="lastmonth" onclick="setStatPeriod('lastmonth')">上月</button>
+      </div>
+      <div id="statBody"></div>
+    </div>
     <div class="card">
       <h2>月度匯總</h2>
       <table id="monthTbl"></table>
@@ -1409,6 +1434,89 @@ function abandon(){
   dropSession();show('open');
 }
 
+
+/* ============ 統計（週／月） ============ */
+var STATP='month';
+function setStatPeriod(p){STATP=p;renderStats();}
+function dstr(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
+function statRange(){
+  var now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate()),a,b,label;
+  if(STATP==='week'){
+    var dow=(today.getDay()+6)%7; /* Mon=0 */
+    a=new Date(today);a.setDate(a.getDate()-dow);
+    b=new Date(a);b.setDate(b.getDate()+6);
+    label='本週 '+dstr(a).slice(5)+' 至 '+dstr(b).slice(5);
+  }else if(STATP==='last7'){
+    b=today;a=new Date(today);a.setDate(a.getDate()-6);
+    label='近7日 '+dstr(a).slice(5)+' 至 '+dstr(b).slice(5);
+  }else if(STATP==='lastmonth'){
+    a=new Date(today.getFullYear(),today.getMonth()-1,1);
+    b=new Date(today.getFullYear(),today.getMonth(),0);
+    label=a.getFullYear()+'年'+(a.getMonth()+1)+'月';
+  }else{
+    a=new Date(today.getFullYear(),today.getMonth(),1);
+    b=new Date(today.getFullYear(),today.getMonth()+1,0);
+    label=a.getFullYear()+'年'+(a.getMonth()+1)+'月';
+  }
+  return {a:dstr(a),b:dstr(b),label:label};
+}
+function renderStats(){
+  var seg=$('#statSeg');if(!seg)return;
+  seg.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x.getAttribute('data-p')===STATP);});
+  var r=statRange();
+  $('#statRange').textContent=r.label;
+  var ss=lsGet(K.sessions,[]).filter(function(x){return x.date&&x.date>=r.a&&x.date<=r.b;});
+  var T={n:ss.length,rev:0,net:0,pool:0,mod:0,own:0},hosts={},daily={};
+  ss.forEach(function(x){
+    var t=x.totals||{};
+    T.rev+=num(t.rev);T.net+=num(t.net);T.pool+=num(t.pool);
+    T.mod+=num(t.modTotal);T.own+=num(t.own);
+    daily[x.date]=(daily[x.date]||0)+num(t.rev);
+    var hs=(Array.isArray(x.hosts)?x.hosts:[]).filter(function(h){return h&&String(h).trim();});
+    if(!hs.length)hs=['（未指定）'];
+    hs.forEach(function(h){
+      if(!hosts[h])hosts[h]={n:0,rev:0,inc:0};
+      hosts[h].n++;hosts[h].rev+=num(t.rev)/hs.length;hosts[h].inc+=num(t.perHost);
+    });
+  });
+  function box(lb,vl,neg){return '<div class="statbox"><div class="lb">'+lb+'</div><div class="vl'+(neg?' neg':'')+'">'+vl+'</div></div>';}
+  var h='<div class="statgrid">'+
+    box('場次數',T.n+' 場')+box('營業額',money(T.rev))+
+    box('淨利',money(T.net),T.net<0)+box('平均每場營業額',money(T.n?T.rev/T.n:0))+
+    box('主播池總額',money(T.pool))+box('助手總額',money(T.mod))+
+    box('公司所得',money(T.own),T.own<0)+
+    '</div>';
+  /* 每日營業額柱圖 */
+  var days=[],d=new Date(r.a+'T00:00:00'),end=new Date(r.b+'T00:00:00'),max=0;
+  while(d<=end){var k=dstr(d);days.push(k);if((daily[k]||0)>max)max=daily[k];d.setDate(d.getDate()+1);}
+  h+='<div class="sep"></div><label>每日營業額</label><div class="barchart">';
+  days.forEach(function(k){
+    var v=daily[k]||0,pct=max?Math.max(v/max*100,v?3:0):0;
+    h+='<div class="bc" title="'+k+' '+money(v)+'"><div class="bar'+(v?'':' zero')+'" style="height:'+(v?pct:2)+'%"></div></div>';
+  });
+  h+='</div><div class="barlabels">';
+  days.forEach(function(k,i){
+    var show=days.length<=8||i%5===0||i===days.length-1;
+    h+='<span>'+(show?Number(k.slice(8)):'')+'</span>';
+  });
+  h+='</div>';
+  if(max)h+='<p class="hint">最高單日營業額 '+money(max)+'</p>';
+  /* 主播 breakdown */
+  var hk=Object.keys(hosts).sort(function(x,y){return hosts[y].inc-hosts[x].inc;});
+  h+='<div class="sep"></div><label>主播統計（營業額按人數平分）</label>';
+  if(hk.length){
+    h+='<table><tr><th>主播</th><th class="n">場次</th><th class="n">營業額</th><th class="n">主播收入</th></tr>';
+    hk.forEach(function(k){
+      var x=hosts[k];
+      h+='<tr><td><b>'+esc(k)+'</b></td><td class="n">'+x.n+'</td><td class="n">'+money(x.rev)+'</td><td class="n"><b>'+money(x.inc)+'</b></td></tr>';
+    });
+    h+='</table>';
+  }else{
+    h+='<div class="empty">呢段期間未有場次記錄</div>';
+  }
+  $('#statBody').innerHTML=h;
+}
+
 /* ============ ④ 記錄 ============ */
 function renderRec(){
   var ss=lsGet(K.sessions,[]);
@@ -1448,6 +1556,7 @@ function renderRec(){
         '<td class="n" style="width:46px"><button class="btn sm line" onclick="openRec('+idx+')">🖨</button></td></tr>';
   });
   $('#recTbl').innerHTML=ss.length?rh:'<tr><td class="empty">未有記錄</td></tr>';
+  renderStats();
   renderRecDetail(ss);
 }
 var RECIDX=null;
