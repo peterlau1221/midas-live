@@ -1,0 +1,1639 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2b1b4d">
+<title>Midas Studio · 直播場次記錄</title>
+<style>
+:root{
+  --bg:#f4f4f7;--card:#fff;--ink:#16161a;--sub:#77777f;--line:#e3e3e9;
+  --pri:#6b46c1;--pri-soft:#f1ecfd;--gold:#b8860b;--ok:#1a9c5b;--bad:#d43f3f;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif;
+  background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5;-webkit-text-size-adjust:100%;
+}
+header{background:linear-gradient(135deg,#2b1b4d 0%,#553098 60%,#6b46c1 100%);color:#fff;padding:15px 16px 13px}
+header h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.5px}
+header .sub{font-size:11.5px;opacity:.72;margin-top:3px;letter-spacing:.4px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 12px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;-webkit-overflow-scrolling:touch}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:0 0 auto;border:0;background:#f0f0f4;color:#55555f;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:700;font-family:inherit;transition:.15s}
+.tabs button.on{background:var(--pri);color:#fff;box-shadow:0 2px 8px rgba(107,70,193,.3)}
+main{padding:12px 12px 90px;max-width:820px;margin:0 auto}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.card h2{margin:0 0 11px;font-size:12px;color:var(--sub);font-weight:800;letter-spacing:.8px;display:flex;justify-content:space-between;align-items:center}
+label{display:block;font-size:11.5px;color:var(--sub);margin-bottom:4px;font-weight:700;letter-spacing:.2px}
+input,select,button,textarea{font-family:inherit;font-size:15px}
+input,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:#fbfbfd;color:var(--ink);-webkit-appearance:none;appearance:none}
+input:focus,select:focus{outline:none;border-color:var(--pri);background:#fff}
+input[readonly]{background:#f2f2f6;color:#55555f}
+.row{display:flex;gap:8px}
+.row>*{flex:1;min-width:0}
+.field{margin-bottom:10px}
+.btn{display:inline-block;border:0;border-radius:10px;padding:11px 16px;font-weight:800;font-size:14px;background:var(--pri);color:#fff;font-family:inherit;transition:.15s;cursor:pointer}
+.btn.ghost{background:#eeeef3;color:#33333a}
+.btn.line{background:#fff;border:1px solid var(--line);color:var(--ink)}
+.btn.gold{background:linear-gradient(135deg,#e0b32a,#a87b00);color:#fff}
+.btn.danger{background:#fdecec;color:#b52c2c}
+.btn.full{width:100%;display:block}
+.btn.sm{padding:7px 11px;font-size:12.5px;border-radius:8px}
+.btn:active{transform:scale(.985);opacity:.9}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 3px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:10.5px;color:var(--sub);font-weight:800;letter-spacing:.4px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.empty{color:#a0a0a8;font-size:13px;text-align:center;padding:16px 0}
+.tot{display:flex;justify-content:space-between;padding:7px 0;font-size:14px;border-bottom:1px dashed var(--line);gap:10px}
+.tot:last-child{border-bottom:0}
+.tot b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tot.strong{font-size:16px;font-weight:800;border-bottom:0;padding-top:10px}
+.tot.strong b{color:var(--pri)}
+.tot.neg b{color:var(--bad)}
+.tot.sub{padding-left:14px;font-size:13px;color:#55555f;border-bottom:0;padding-top:2px;padding-bottom:2px}
+.badge{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:800;background:var(--pri-soft);color:var(--pri)}
+.badge.g{background:#e8f6ee;color:var(--ok)}
+.badge.w{background:#fdf3e3;color:#a06a00}
+.pill{font-size:11px;color:var(--sub);font-weight:700}
+.hint{font-size:11.5px;color:#8e8e96;line-height:1.55;margin:8px 0 0}
+.sep{height:1px;background:var(--line);margin:12px 0}
+.mini{font-size:12px;color:var(--sub)}
+.sheetcard{background:linear-gradient(135deg,#faf7ff,#fff);border:1px solid #e8dffb}
+.x{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:#fff;color:#b52c2c;font-weight:800;font-size:14px;line-height:1;padding:0}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;min-height:26px}
+.tags:empty::after{content:"未指定直播主";font-size:11.5px;color:#a0a0a8}
+.tag{display:inline-flex;align-items:center;gap:6px;background:var(--pri-soft);color:var(--pri);border-radius:999px;padding:5px 6px 5px 12px;font-size:13px;font-weight:700}
+.tag.me{background:#fdf3e3;color:#a06a00}
+.tagx{border:0;background:rgba(0,0,0,.06);color:inherit;width:20px;height:20px;border-radius:50%;font-size:12px;font-weight:800;line-height:1;padding:0}
+.switch{display:flex;align-items:center;gap:10px;background:#fbfbfd;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.switch input{width:auto;flex:0 0 auto;transform:scale(1.35);margin:0}
+.switch span{font-size:13.5px;font-weight:700;color:#33333a}
+.sticky-bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:9px 12px calc(9px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:30}
+.sticky-bar .btn{flex:1}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%) translateY(-80px);background:rgba(28,22,48,.95);color:#fff;
+  padding:10px 18px;border-radius:12px;font-size:13.5px;font-weight:700;z-index:99;opacity:0;transition:.28s;max-width:88%;text-align:center;
+  box-shadow:0 6px 22px rgba(0,0,0,.28);pointer-events:none}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.curbar{background:#f6f2ff;border:1px solid #e2d6ff;border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:13px;color:#4b3a78}
+.curbar b{color:#5b3fa8}
+#printSheet{display:none}
+@media print{
+  @page{size:A4 portrait;margin:8mm 9mm}
+  html,body{width:auto!important;min-width:0!important;margin:0!important;padding:0!important;background:#fff;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  header,.tabs,main,.sticky-bar,#toast{display:none!important}
+  #printSheet{display:block!important;width:auto!important;max-width:100%!important;padding:0!important;margin:0!important}
+  .pwrap{width:100%!important;max-width:100%!important;box-sizing:border-box;font-size:9.8px;padding:0 1mm;overflow:visible}
+  .pwrap h3{font-size:18px;margin-bottom:5px}
+  .pwrap .ph{font-size:11.5px;line-height:1.8;color:#333;font-weight:600;margin-bottom:10px}
+  .pwrap table{width:100%!important;table-layout:fixed;border-collapse:collapse}
+  .pwrap th,.pwrap td{font-size:9.2px!important;white-space:normal!important;word-break:break-word;overflow-wrap:anywhere;padding:3px 3px}
+  .pwrap .ptot{display:flex;gap:6px;align-items:flex-start;font-size:9.8px}
+  .pwrap .ptot>span:first-child{flex:1 1 auto;min-width:0;word-break:break-word}
+  .pwrap .ptot>span:last-child{flex:0 0 auto;white-space:nowrap;text-align:right}
+  .pwrap .sign{font-size:9px;flex-wrap:wrap;gap:10px}
+  .pwrap .sec{font-size:9.5px;page-break-after:avoid}
+  .pwrap tr{page-break-inside:avoid}
+}
+.pwrap{font-size:11.5px;color:#222}
+.pwrap h3{margin:0 0 4px;font-size:20px;letter-spacing:.5px}
+.pwrap .ph{font-size:12.5px;color:#444;margin-bottom:12px;line-height:1.85;font-weight:600}
+.pwrap table{font-size:11px;margin-top:6px}
+.pwrap td,.pwrap th{padding:5px 4px;border-bottom:1px solid #ddd}
+.pwrap .ptot{display:flex;justify-content:space-between;font-size:11.5px;padding:4px 0;border-bottom:1px dotted #ccc}
+.pwrap .big{font-size:13px;font-weight:800;border-bottom:1.5px solid #333;padding-top:6px}
+.pwrap .sec{margin-top:14px;font-size:11px;font-weight:800;color:#444;border-left:3px solid #6b46c1;padding-left:6px}
+.pwrap .sign{margin-top:26px;font-size:10.5px;color:#555;display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Midas Studio · 直播場次記錄</h1>
+  <div class="sub">備貨 → 播後登記 → 結算分帳 → 兩份單據</div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-t="open" class="on">① 開播備貨</button>
+  <button data-t="sale">② 播後登記</button>
+  <button data-t="sum">③ 結算分帳</button>
+  <button data-t="rec">④ 記錄匯總</button>
+  <button data-t="stock">⑤ 庫存</button>
+  <button data-t="set">⚙ 設定</button>
+</nav>
+
+<main>
+
+  <!-- ① 開播備貨 -->
+  <section id="p-open">
+    <div id="sessCard"></div>
+    <div class="card">
+      <h2>場次資料</h2>
+      <div class="row field">
+        <div><label>日期</label><input type="date" id="fDate" onchange="upd('date',this.value)"></div>
+        <div><label>開播時間</label><input type="time" id="fTime" onchange="upd('time',this.value)"></div>
+      </div>
+      <div class="row field">
+        <div><label>平台</label>
+          <select id="fPlat" onchange="upd('platform',this.value)">
+            <option>旋轉拍賣 Carousell</option>
+          </select>
+        </div>
+        <div><label>場次名稱</label><input type="text" id="fTitle" placeholder="例：寶可夢卡開箱" oninput="upd('title',this.value)"></div>
+      </div>
+      <div class="field">
+        <label>直播主（可多位，主播分成平分）</label>
+        <div class="row">
+          <div style="flex:2"><input type="text" id="hName" placeholder="打名字，可一次過打「Vanness、Peter」" onkeydown="if(event.key==='Enter'){event.preventDefault();addHost();}"></div>
+          <div style="flex:0 0 auto"><button class="btn" style="height:100%;padding:0 18px" onclick="addHost()">＋</button></div>
+        </div>
+        <div id="hostTags" class="tags"></div>
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label>助手 Moderator</label>
+        <div class="switch" style="margin-bottom:8px">
+          <input type="checkbox" id="mOn" onchange="toggleMod(this.checked)">
+          <span>本場有助手（收益 = 主播分成 ×20%）</span>
+        </div>
+        <input type="text" id="mName" placeholder="助手名字" oninput="upd('moderator',this.value)" style="display:none">
+      </div>
+    </div>
+
+
+    <div id="hostStock" style="display:none"></div>
+
+    <div class="card">
+      <h2>領貨清單 <span class="pill" id="goodsCount"></span></h2>
+      <div class="field"><label>貨品名稱</label><input type="text" id="gName" placeholder="例：One Piece OP-05"></div>
+      <div class="row field">
+        <div><label>成本／每件</label><input type="number" id="gCost" inputmode="decimal" step="0.01" placeholder="0"></div>
+        <div style="flex:.7"><label>數量</label><input type="number" id="gQty" inputmode="decimal" step="any" value="1" min="0.01"></div>
+        <div><label>單位</label><select id="gUnit"></select></div>
+      </div>
+      <details class="field" style="margin-top:-2px">
+        <summary style="font-size:11.5px;color:var(--sub);font-weight:700;cursor:pointer">單位換算（可選：1 盒＝10 包、1 箱＝6 盒）</summary>
+        <div class="row" style="margin-top:8px">
+          <div><label>小單位名稱</label><input type="text" id="gSub" placeholder="例：包 / 盒"></div>
+          <div><label>1 大單位 ＝ 幾多小單位</label><input type="number" id="gPer" inputmode="numeric" step="1" min="1" placeholder="例：10"></div>
+        </div>
+        <p class="hint">填咗之後，播後填「剩幾多小單位」會自動換算，唔使打 0.3、0.83 咁嘅小數。</p>
+      </details>
+      <div class="field">
+        <label>從常用貨品快速帶入</label>
+        <select id="gPick"><option value="">— 選擇常用貨品 —</option></select>
+      </div>
+      <button class="btn full" onclick="addGood()">＋ 加入領貨</button>
+      <div class="sep"></div>
+      <table id="goodsTbl"></table>
+      <p class="hint">領出嘅貨全部屬直播主名下，成本會全數計入本場。直播途中加貨請到②頁用「途中補貨」，會自動記錄補貨時間。</p>
+    </div>
+
+    <div class="card sheetcard">
+      <h2>備貨小結</h2>
+      <div class="tot"><span>直播主</span><b id="kHosts">—</b></div>
+      <div class="tot"><span>助手</span><b id="kMod">無</b></div>
+      <div class="tot"><span>貨品品項</span><b id="kItems">0</b></div>
+      <div class="tot"><span>總件數</span><b id="kPcs">0</b></div>
+      <div class="tot"><span>其中：直播途中補貨</span><b id="kLate">無</b></div>
+      <div class="tot strong"><span>領貨總成本</span><b id="kCost">$0.00</b></div>
+      <div class="sep"></div>
+      <button class="btn line full" onclick="printA()">🖨 列印① 開播前備貨單</button>
+    </div>
+  </section>
+
+  <!-- ② 播後登記 -->
+  <section id="p-sale" hidden>
+    <div class="card">
+      <h2>直播途中補貨 <span class="pill" id="latePill"></span></h2>
+      <div class="curbar" id="lateCur"></div>
+      <p class="hint" style="margin-top:0">直播中途要加貨，喺呢度加就得，唔需要返①頁。結算前任何時間都可以加，加完即刻計入成本。</p>
+      <div class="field">
+        <label>從常用貨品帶入</label>
+        <select id="lPick" onchange="pickLate(this.value)"><option value="">— 選擇常用貨品 —</option></select>
+      </div>
+      <div class="field"><label>貨品名稱</label><input type="text" id="lName" placeholder="例：OP-05"></div>
+      <div class="row field">
+        <div><label>成本／每件</label><input type="number" id="lCost" inputmode="decimal" step="0.01" placeholder="0"></div>
+        <div style="flex:.8"><label>數量</label><input type="number" id="lQty" inputmode="decimal" step="any" value="1" min="0.01"></div>
+        <div style="flex:.85"><label>用咩單位填</label><select id="lFillUnit"></select></div>
+        <div style="flex:.85"><label>貨品單位</label><select id="lUnit" onchange="refreshFillUnit()"></select></div>
+      </div>
+      <details class="field" style="margin-top:-2px">
+        <summary style="font-size:11.5px;color:var(--sub);font-weight:700;cursor:pointer">單位換算（可選）</summary>
+        <div class="row" style="margin-top:8px">
+          <div><label>小單位名稱</label><input type="text" id="lSub" placeholder="例：包 / 盒" oninput="refreshFillUnit()"></div>
+          <div><label>1 大單位 ＝ 幾多小單位</label><input type="number" id="lPer" inputmode="numeric" step="1" min="1" placeholder="例：10" oninput="refreshFillUnit()"></div>
+        </div>
+      </details>
+      <button class="btn gold full" onclick="addLate()">＋ 加入本場（補貨）</button>
+      <div class="sep"></div>
+      <table id="lateTbl"></table>
+    </div>
+
+    <div class="card">
+      <h2>全場銷售總額</h2>
+      <div class="field" style="margin-bottom:6px">
+        <label>今日拍賣總營業額（一個數就夠）</label>
+        <input type="number" id="fRev" inputmode="decimal" step="0.01" placeholder="0" oninput="updNum('revenue',this.value)">
+      </div>
+      <p class="hint">不用逐筆記，直接填全日收埋嘅總數。</p>
+      <div class="sep"></div>
+      <div class="tot"><span>銷售總額</span><b id="qRev">$0.00</b></div>
+      <div class="tot"><span id="qCogsLabel">貨品成本（領貨總成本）</span><b id="qCogs">$0.00</b></div>
+      <div class="tot strong"><span>毛利</span><b id="qGross">$0.00</b></div>
+    </div>
+
+    <div class="card">
+      <h2>播後處理 <span class="pill" id="retPill"></span></h2>
+      <div class="field">
+        <label>未賣完嘅貨點處理？</label>
+        <select id="afterSel" onchange="setAfter(this.value)">
+          <option value="none">無（全部歸直播主名下，成本全數計入本場）</option>
+          <option value="return">退回公司（扣減成本）</option>
+          <option value="carry">結轉給直播主，下次再賣（扣減成本 · 存入在播庫存）</option>
+        </select>
+      </div>
+      <div id="retBox" style="display:none">
+        <div id="carryToBox" class="field" style="display:none">
+          <label>結轉給邊位直播主</label>
+          <select id="carryTo" onchange="setCarryTo(this.value)"></select>
+        </div>
+        <p class="hint" style="margin-top:0">逐項填剩幾件，呢部分成本會從本場扣返出嚟。</p>
+        <table id="retTbl"></table>
+        <div class="sep"></div>
+        <div class="tot"><span id="retLabel">未賣出件數</span><b id="retQty">0</b></div>
+        <div class="tot"><span>扣減成本</span><b id="retCost">$0.00</b></div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ③ 結算 -->
+  <section id="p-sum" hidden>
+    <div class="card">
+      <h2>費用</h2>
+      <div class="tot" style="background:#f3fbf9;border:1px solid #cfe8e2;border-radius:9px;padding:9px 11px;margin-bottom:12px">
+        <span>平台費 · 旋轉拍賣 Carousell <b>固定 6%</b></span><b id="pFeeShow">自動計算</b>
+      </div>
+      <p class="hint" style="margin-top:-6px;margin-bottom:12px">按全場銷售總額計，系統自動計入，唔需要填寫。</p>
+      <div class="sep"></div>
+      <label>其他支出（運費、包裝、獎品成本…）</label>
+      <div class="row field" style="margin-top:6px">
+        <div style="flex:1.3"><input type="text" id="oName" placeholder="項目"></div>
+        <div><input type="number" id="oAmt" inputmode="decimal" step="0.01" placeholder="金額"></div>
+        <div style="flex:0 0 auto"><button class="btn sm" style="height:100%;padding:0 14px" onclick="addOther()">＋</button></div>
+      </div>
+      <table id="otherTbl"></table>
+    </div>
+
+    <div class="card sheetcard">
+      <h2>分帳結果 <span class="badge" id="tierBadge">—</span></h2>
+      <div class="curbar" id="sumCur"></div>
+      <div class="tot"><span>銷售總額</span><b id="sRev">$0.00</b></div>
+      <div class="tot"><span>貨品成本（領貨全數）</span><b id="sCogsIn">$0.00</b></div>
+      <div class="tot" id="sRetRow" style="display:none"><span>＋ 退回公司</span><b id="sRet">$0.00</b></div>
+      <div class="tot"><span>－ 已售成本</span><b id="sCogs">$0.00</b></div>
+      <div class="tot"><span>－ 平台費</span><b id="sFee">$0.00</b></div>
+      <div class="tot"><span>－ 其他支出</span><b id="sOther">$0.00</b></div>
+      <div class="tot strong"><span>淨利</span><b id="sNet">$0.00</b></div>
+      <div class="tot"><span>主播分成池 <span class="mini" id="sPct"></span></span><b id="sPool">$0.00</b></div>
+      <div id="hostSplit"></div>
+      <div id="modBox"></div>
+      <div class="tot" style="border-top:1px solid var(--line);margin-top:6px;padding-top:9px"><span><b>公司所得</b></span><b id="sOwn">$0.00</b></span></div>
+    </div>
+
+    <div class="card">
+      <h2>動作</h2>
+      <button class="btn line full" style="margin-bottom:8px" onclick="printB()">🖨 列印② 播後結算單</button>
+      <button class="btn gold full" style="margin-bottom:8px" onclick="settle()">✔ 存檔結算</button>
+      <button class="btn ghost full" onclick="abandon()">放棄本場（清空）</button>
+      <p class="hint">存檔後會計入「記錄匯總」的月度統計，然後自動開新一場。</p>
+    </div>
+  </section>
+
+  <!-- ④ 記錄 -->
+  <section id="p-rec" hidden>
+    <div class="card">
+      <h2>月度匯總</h2>
+      <table id="monthTbl"></table>
+    </div>
+    <div class="card">
+      <h2>場次記錄 <span class="pill" id="recCount"></span></h2>
+      <p class="hint" style="margin-top:0">按 🖨 打開該場單據，可以補印備貨單和結算單。</p>
+      <table id="recTbl"></table>
+    </div>
+    <div id="recDetail"></div>
+    <div class="card">
+      <h2>匯出 / 備份</h2>
+      <button class="btn gold full" style="margin-bottom:8px" onclick="exportReport()">📄 產生報告（HTML · 可直接發給老闆）</button>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn line" onclick="exportCSV()">匯出 CSV</button>
+        <button class="btn line" onclick="backup()">備份 JSON</button>
+      </div>
+      <label class="btn line full" style="text-align:center;position:relative;overflow:hidden">
+        還原 JSON
+        <input type="file" accept=".json,application/json" onchange="restore(this)" style="position:absolute;inset:0;opacity:0;width:100%;height:100%">
+      </label>
+      <p class="hint">資料只存在這部裝置的瀏覽器（localStorage）。換手機或清快取前，記得先備份 JSON。</p>
+    </div>
+  </section>
+
+  <!-- ⑤ 庫存 -->
+  <section id="p-stock" hidden></section>
+
+  <!-- 設定 -->
+  <section id="p-set" hidden>
+    <div class="card">
+      <h2>主播分成階梯</h2>
+      <p class="hint" style="margin-top:0;margin-bottom:10px">按「淨利」落檔：淨利達到該門檻，主播分成池按該比例計。最後一檔適用以上所有金額。</p>
+      <table id="tierTbl"></table>
+      <button class="btn ghost full sm" style="margin-top:10px" onclick="addTier()">＋ 加一檔</button>
+    </div>
+    <div class="card">
+      <h2>助手規則</h2>
+      <div class="tot"><span>助手收益</span><b>主播分成池 × 20%</b></div>
+      <div class="tot"><span>額外獎勵門檻</span><b>淨利 ≥ $10,000</b></div>
+      <div class="tot"><span>額外獎勵</span><b>淨利 × 5%（公司另付）</b></div>
+    </div>
+    <div class="card">
+      <h2>本機存檔（自動寫入硬碟）</h2>
+      <div class="tot"><span>狀態</span><b id="fsState">檢查中…</b></div>
+      <div class="tot"><span>資料夾</span><b id="fsDir">—</b></div>
+      <div class="tot"><span>最後寫入</span><b id="fsTime">—</b></div>
+      <button class="btn full" style="margin-top:10px" onclick="bindFolder()">選擇資料夾（例：D:\MidasData）</button>
+      <div class="row" style="margin-top:8px">
+        <button class="btn ghost sm" onclick="readFromFolder()">從資料夾讀回</button>
+        <button class="btn ghost sm" onclick="writeBackup(true)">立即寫入一次</button>
+      </div>
+      <p class="hint">只支援 Chrome / Edge 桌面版。綁定後每次改動會自動覆寫該資料夾內嘅 <b>midas_live_data.json</b>，唔使再按備份；瀏覽器清快取都唔怕。</p>
+    </div>
+    <div class="card">
+      <h2>常用貨品庫</h2>
+      <table id="libTbl"></table>
+    </div>
+    <div class="card">
+      <h2>危險區</h2>
+      <button class="btn danger full" onclick="clearAll()">清空所有資料（含歷史記錄）</button>
+    </div>
+  </section>
+
+</main>
+
+<div class="sticky-bar" id="bar">
+  <button class="btn ghost" onclick="show('open')">場次資料</button>
+  <button class="btn" id="barMain" onclick="show('sale')">去播後登記 ›</button>
+</div>
+
+<div id="printSheet"></div>
+<div id="toast"></div>
+
+<script>
+/* ============ 基礎 ============ */
+var K={draft:'midas_live_draft',drafts:'midas_live_drafts',sessions:'midas_live_sessions',goods:'midas_live_goods',tiers:'midas_live_tiers',stock:'midas_live_stock'};
+function $(s){return document.querySelector(s);}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
+function num(v){var n=parseFloat(v);return isNaN(n)?0:n;}
+function int(v){var n=parseInt(v,10);return isNaN(n)?0:n;}
+function money(n){n=num(n);return (n<0?'-$':'$')+Math.abs(n).toLocaleString('en-HK',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function lsGet(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){alert('儲存失敗：'+e.message);}}
+function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function nowHM(){var d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+
+/* ============ 狀態 ============ */
+function newDraft(){
+  return {id:uid(),date:today(),time:nowHM(),platform:'旋轉拍賣 Carousell',title:'',
+          hosts:[],hasMod:false,moderator:'',goods:[],revenue:0,unsold:{},
+          after:'none',returns:{},carryTo:'',
+          feePct:6,feeFixed:0,others:[]};
+}
+function migrate(d){
+  var n=Object.assign(newDraft(),d||{});
+  if(!Array.isArray(n.hosts))n.hosts=[];
+  if(!n.unsold||typeof n.unsold!=='object')n.unsold={};
+  if(!n.returns||typeof n.returns!=='object')n.returns={};
+  if(n.hasReturn&&!n.after)n.after='return';
+  if(!n.after)n.after='none';
+  if(typeof n.carryTo!=='string')n.carryTo='';
+  delete n.hasReturn;
+  if(!n.hasMod&&n.moderator)n.hasMod=true;
+  if(!n.revenue&&d&&d.sales){n.revenue=(d.sales||[]).reduce(function(a,x){return a+num(x.price)*num(x.qty);},0);}
+  return n;
+}
+/* 可同時進行多場：每位直播主一張單，各自領貨、各自結算 */
+var SP=(function(){
+  var a=lsGet(K.drafts,null);
+  if(Array.isArray(a)&&a.length)return a.map(migrate);
+  var one=lsGet(K.draft,null);
+  return one?[migrate(one)]:[newDraft()];
+})();
+var S=SP[0];
+var view={stkOwner:''};
+var TIERS=lsGet(K.tiers,null)||[{min:0,pct:30},{min:1000,pct:40},{min:3000,pct:50}];
+function saveDraft(){lsSet(K.drafts,SP);if(typeof queueBackup==='function')queueBackup();}
+function newSession(){
+  var n=newDraft();SP.push(n);S=n;saveDraft();renderAll();show('open');
+  showToast('已新開一場（共 '+SP.length+' 場進行中）');
+  $('#fTitle').focus();
+  return n;
+}
+function switchSession(id){
+  var f=null;SP.forEach(function(x){if(x.id===id)f=x;});
+  if(!f)return;
+  S=f;saveDraft();renderAll();
+  showToast('已切換 → '+(S.title||'未命名場次')+(S.hosts.length?' · '+S.hosts.join('、'):''));
+  window.scrollTo(0,0);
+}
+function dropSession(){
+  SP=SP.filter(function(x){return x.id!==S.id;});
+  if(!SP.length)SP.push(newDraft());
+  S=SP[0];saveDraft();renderAll();
+}
+
+function showToast(msg){
+  var t=$('#toast'); if(!t)return;
+  t.textContent=msg; t.classList.add('on');
+  clearTimeout(window.__tt);
+  window.__tt=setTimeout(function(){t.classList.remove('on');},2200);
+}
+function curLabel(){
+  return (S.title||'未命名場次')+(S.hosts.length?'　'+S.hosts.join('、'):'');
+}
+function renderCurBars(){
+  var a=$('#lateCur'), b=$('#sumCur');
+  var html='加入去 → <b>'+esc(S.title||'未命名場次')+'</b>'+(S.hosts.length?'（'+esc(S.hosts.join('、'))+'）':'');
+  if(a)a.innerHTML=html;
+  if(b)b.innerHTML='呢張單 → <b>'+esc(S.title||'未命名場次')+'</b>'+(S.hosts.length?'（'+esc(S.hosts.join('、'))+'）':'')+
+    (SP.length>1?'　<span class="mini">共 '+SP.length+' 場進行中，喺①頁切換</span>':'');
+}
+
+var UNITS=['件','包','盒','箱','套','個','張','卷','本'];
+function fillUnits(){
+  var o=UNITS.map(function(u){return '<option>'+u+'</option>';}).join('');
+  ['gUnit','lUnit'].forEach(function(id){
+    var el=$('#'+id);
+    if(el&&!el.dataset.filled){el.innerHTML=o;el.dataset.filled='1';el.value='件';}
+  });
+}
+function uOf(g){return g.unit||'件';}
+
+/* ============ 計算 ============ */
+var PLAT_FEE_PCT=6;   /* Carousell 固定手續費 */
+var MOD_PCT=20, MOD_BONUS_NET=10000, MOD_BONUS_PCT=5;
+function pickTier(net){
+  var ts=TIERS.slice().sort(function(a,b){return num(a.min)-num(b.min);});
+  var p=ts[0]||{min:0,pct:0};
+  ts.forEach(function(t){if(net>=num(t.min))p=t;});
+  return p;
+}
+function unsoldQty(gid){return num(S.unsold[gid]);}
+function calc(){
+  var costIn=0,pcs=0,costLate=0,lateN=0;
+  S.goods.forEach(function(g){
+    costIn+=num(g.cost)*num(g.qty);pcs+=num(g.qty);
+    if(g.src==='live'){costLate+=num(g.cost)*num(g.qty);lateN++;}
+  });
+  /* 預設：領出嘅貨全部歸直播主；若勾選退貨，退回部分成本可扣減 */
+  var unsoldCost=0,unsoldPcs=0;
+  if(S.after&&S.after!=='none'){
+    S.goods.forEach(function(g){
+      var q=Math.min(num(S.returns[g.gid]),num(g.qty));
+      if(q>0){unsoldCost+=num(g.cost)*q;unsoldPcs+=q;}
+    });
+  }
+  var soldCost=costIn-unsoldCost;
+  var rev=num(S.revenue);
+  var fee=rev*PLAT_FEE_PCT/100;
+  var other=0;S.others.forEach(function(o){other+=num(o.amt);});
+  var net=rev-soldCost-fee-other;
+  var t=pickTier(net);
+  var pool=net>0?net*num(t.pct)/100:0;
+  var nHost=S.hosts.length;
+  var perHost=nHost?pool/nHost:0;
+  var modBase=0,modBonus=0;
+  if(S.hasMod){
+    modBase=pool*MOD_PCT/100;
+    if(net>=MOD_BONUS_NET)modBonus=net*MOD_BONUS_PCT/100;
+  }
+  var modTotal=modBase+modBonus;
+  return {rev:rev,costIn:costIn,unsoldCost:unsoldCost,unsoldPcs:unsoldPcs,soldCost:soldCost,
+          pcs:pcs,fee:fee,other:other,net:net,t:t,pool:pool,nHost:nHost,perHost:perHost,
+          modBase:modBase,modBonus:modBonus,modTotal:modTotal,
+          own:net-pool-modTotal,items:S.goods.length,costLate:costLate,lateN:lateN};
+}
+
+/* ============ 分頁 ============ */
+function show(t){
+  ['open','sale','sum','rec','stock','set'].forEach(function(k){
+    var sec=$('#p-'+k); if(sec) sec.hidden=(k!==t);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#tabs button'),function(b){
+    b.classList.toggle('on',b.getAttribute('data-t')===t);
+  });
+  var bar=$('#bar'), main=$('#barMain');
+  if(t==='rec'||t==='set'||t==='stock'){bar.style.display='none';}else{
+    bar.style.display='flex';
+    if(t==='open'){main.textContent='去播後登記 ›';main.onclick=function(){show('sale');};}
+    else if(t==='sale'){main.textContent='去結算 ›';main.onclick=function(){show('sum');};}
+    else {main.textContent='⚙ 設定';main.onclick=function(){show('set');};}
+  }
+  if(t==='rec')renderRec();
+  if(t==='stock')renderStk();
+  if(t==='set')renderSet();
+  window.scrollTo(0,0);
+}
+
+/* ============ ① 開播 ============ */
+function renderSess(){
+  var el=$('#sessCard'); if(!el)return;
+  var rows=SP.map(function(x){
+    var on=x.id===S.id;
+    var hp=x.hosts.length?x.hosts.join('、'):'未指定主播';
+    var rev=num(x.revenue);
+    return '<tr style="'+(on?'background:#f6f2ff':'')+'">'+
+      '<td><b>'+esc(x.title||'未命名場次')+'</b>'+
+        '<div class="mini">'+esc(hp)+' · '+esc(x.date)+(x.time?' '+esc(x.time):'')+'</div>'+
+        '<div class="mini">領貨 '+x.goods.length+' 款 · '+(rev?money(rev):'未填營業額')+'</div></td>'+
+      '<td class="n" style="width:56px">'+(on?'<span class="badge">填寫中</span>':
+        '<button class="btn sm line" onclick="switchSession(\''+x.id+'\')">切換</button>')+'</td>'+
+      '</tr>';
+  }).join('');
+  el.innerHTML='<div class="card">'+
+    '<h2>進行中場次 <span class="pill">'+SP.length+' 場</span></h2>'+
+    (SP.length>1?'<p class="hint" style="margin-top:0">每位直播主一張單，切換填寫，互不影響。</p>':'')+
+    '<table>'+rows+'</table>'+
+    '<button class="btn line full sm" style="margin-top:10px" onclick="newSession()">＋ 新開一場（另一位直播主）</button>'+
+  '</div>';
+}
+function renderOpen(){
+  renderSess();
+  renderHostStock();
+  $('#fDate').value=S.date||today();
+  $('#fTime').value=S.time||'';
+  $('#fPlat').value=S.platform||'旋轉拍賣 Carousell';
+  $('#fTitle').value=S.title||'';
+  renderHosts();
+  $('#mOn').checked=!!S.hasMod;
+  var mn=$('#mName');
+  mn.style.display=S.hasMod?'block':'none';
+  mn.value=S.moderator||'';
+  var rows=S.goods.map(function(g,i){
+    return '<tr><td>'+esc(g.name)+'<div class="mini">成本 '+money(g.cost)+' × '+fmtQty(g.qty,uOf(g))+'</div></td>'+
+      '<td class="n">'+money(num(g.cost)*num(g.qty))+'</td>'+
+      '<td class="n" style="width:38px"><button class="x" onclick="delGood('+i+')">×</button></td></tr>';
+  }).join('');
+  $('#goodsTbl').innerHTML=rows||'<tr><td class="empty">仲未領貨</td></tr>';
+  var c=calc();
+  $('#goodsCount').textContent=c.items+' 款';
+  $('#kHosts').textContent=S.hosts.length?S.hosts.join('、'):'—';
+  $('#kMod').textContent=S.hasMod?(S.moderator||'（未填名）'):'無';
+  $('#kItems').textContent=c.items;
+  $('#kPcs').textContent=c.pcs;
+  if($('#kLate'))$('#kLate').textContent=c.lateN?(c.lateN+' 項 / '+money(c.costLate)):'無';
+  $('#kCost').textContent=money(c.costIn);
+  var lib=lsGet(K.goods,[]);
+  $('#gPick').innerHTML='<option value="">— 選擇常用貨品 —</option>'+lib.map(function(x,i){
+    return '<option value="'+i+'">'+esc(x.name)+'（'+money(x.cost)+'）</option>';
+  }).join('');
+}
+function renderHosts(){
+  var h=S.hosts.map(function(n,i){
+    return '<span class="tag">'+esc(n)+' <button class="tagx" onclick="delHost('+i+')">×</button></span>';
+  }).join('');
+  $('#hostTags').innerHTML=h;
+}
+function addHost(){
+  var v=($('#hName').value||'').trim();
+  if(!v)return;
+  v.split(/[、,，\/\s]+/).forEach(function(n){
+    n=n.trim();
+    if(n&&S.hosts.indexOf(n)<0)S.hosts.push(n);
+  });
+  $('#hName').value='';
+  saveDraft();renderHosts();renderOpen();renderSum();
+}
+function delHost(i){S.hosts.splice(i,1);saveDraft();renderHosts();renderOpen();renderSum();}
+function toggleMod(on){
+  S.hasMod=!!on;saveDraft();
+  var mn=$('#mName');
+  mn.style.display=on?'block':'none';
+  if(on&&!mn.value)setTimeout(function(){mn.focus();},50);
+  renderOpen();renderSum();
+}
+function upd(f,v){S[f]=v;saveDraft();}
+function updNum(f,v){S[f]=num(v);saveDraft();renderSale();renderSum();renderOpen();}
+
+/* ============ 領貨 ============ */
+function pickLib(i){
+  if(i==='')return;
+  var lib=lsGet(K.goods,[]);var it=lib[num(i)];
+  if(it){$('#gName').value=it.name;$('#gCost').value=it.cost;$('#gQty').value=1;$('#gPick').value='';}
+}
+function addGood(){
+  var name=$('#gName').value.trim();
+  if(!name){alert('請輸入貨品名稱');return;}
+  var cost=num($('#gCost').value), qty=Math.max(0.01,num($('#gQty').value)||0);
+  var unit=($('#gUnit')&&$('#gUnit').value)||'件';
+  var sub=(($('#gSub')&&$('#gSub').value)||'').trim();
+  var per=Math.max(1,int(($('#gPer')&&$('#gPer').value)||1));
+  S.goods.push({gid:uid(),name:name,cost:cost,qty:qty,unit:unit,sub:sub,per:sub?per:1,src:'pre'});
+  var lib=lsGet(K.goods,[]);
+  var ex=null;lib.forEach(function(x){if(x.name===name)ex=x;});
+  if(ex){ex.cost=cost;}else{lib.push({name:name,cost:cost});}
+  lsSet(K.goods,lib);
+  saveDraft();
+  $('#gName').value='';$('#gCost').value='';$('#gQty').value=1;if($('#gUnit'))$('#gUnit').value='件';
+  if($('#gSub'))$('#gSub').value='';if($('#gPer'))$('#gPer').value='';
+  renderOpen();renderSale();
+}
+function delGood(i){
+  var g=S.goods[i];
+  if(g&&S.unsold[g.gid]!==undefined)delete S.unsold[g.gid];
+  S.goods.splice(i,1);saveDraft();renderOpen();renderSale();renderSum();
+}
+
+/* ============ ② 播後登記 ============ */
+function refreshFillUnit(){
+  var el=$('#lFillUnit');if(!el)return;
+  var big=(($('#lUnit')&&$('#lUnit').value)||'件');
+  var sub=(($('#lSub')&&$('#lSub').value)||'').trim();
+  var per=num(($('#lPer')&&$('#lPer').value)||1);
+  var cur=el.value;
+  var o='<option value="'+esc(big)+'">'+esc(big)+'</option>';
+  if(sub&&per>1)o+='<option value="'+esc(sub)+'">'+esc(sub)+'</option>';
+  el.innerHTML=o;
+  if(cur&&Array.prototype.some.call(el.options,function(x){return x.value===cur;}))el.value=cur;
+}
+var LATE_FROM_STOCK='';
+function pickLate(v){
+  if(v==='')return;
+  if(v.indexOf('S:')===0){
+    var id=v.slice(2),it=null;
+    stockList().forEach(function(x){if(x.id===id)it=x;});
+    if(it){
+      LATE_FROM_STOCK=id;
+      $('#lName').value=it.name;
+      $('#lCost').value=num(it.cost);
+      var hasSub=!!(it.sub&&num(it.per)>1);
+      $('#lQty').value=hasSub?Math.round(num(it.qty)*num(it.per)*1000)/1000:num(it.qty);
+      if($('#lUnit'))$('#lUnit').value=it.unit||'件';
+      if($('#lSub'))$('#lSub').value=it.sub||'';
+      if($('#lPer'))$('#lPer').value=it.per&&it.per>1?it.per:'';
+      refreshFillUnit();
+      if(hasSub&&$('#lFillUnit'))$('#lFillUnit').value=it.sub;
+      showToast('從庫存帶入 · '+(it.owner||'公司')+' '+fmtQty(it.qty,it.unit||'件'));
+    }
+    return;
+  }
+  LATE_FROM_STOCK='';
+  var lib=lsGet(K.goods,[]),it2=lib[num(v.slice(2))];
+  if(it2){$('#lName').value=it2.name;$('#lCost').value=it2.cost;$('#lQty').value=1;
+    if($('#lSub'))$('#lSub').value=it2.sub||'';
+    if($('#lPer'))$('#lPer').value=it2.per&&it2.per>1?it2.per:'';}
+}
+function fmtQty(q,unit){q=num(q);var n=Math.round(q*100)/100;return (Math.abs(n-Math.round(n))<0.0001?String(Math.round(n)):String(n))+' '+(unit||'件');}
+function unitOpts(g,cur){
+  var u=g.unit||'件';
+  var o='<option value="'+esc(u)+'"'+(cur===u?' selected':'')+'>'+esc(u)+'</option>';
+  if(g.sub&&num(g.per)>1)o+='<option value="'+esc(g.sub)+'"'+(cur===g.sub?' selected':'')+'>'+esc(g.sub)+'</option>';
+  return o;
+}
+function toBig(v,u,g){
+  if(g.sub&&u===g.sub&&num(g.per)>1)return num(v)/num(g.per);
+  return num(v);
+}
+function qtyText(big,g){
+  big=num(big);var u=g.unit||'件';
+  var s=fmtQty(big,u);
+  if(g.sub&&num(g.per)>1){var sm=Math.round(big*num(g.per)*1000)/1000;s+='（'+sm+' '+g.sub+'）';}
+  return s;
+}
+var RETUNIT={},STKUNIT={};
+function addLate(){
+  var name=($('#lName').value||'').trim();
+  if(!name){alert('請輸入貨品名稱');return;}
+  var cost=num($('#lCost').value);
+  var unit=($('#lUnit')&&$('#lUnit').value)||'件';
+  var sub0=(($('#lSub')&&$('#lSub').value)||'').trim();
+  var per0=Math.max(1,num(($('#lPer')&&$('#lPer').value)||1));
+  var fillU=($('#lFillUnit')&&$('#lFillUnit').value)||unit;
+  var qty=Math.max(0.0001,toBig(num($('#lQty').value),fillU,{unit:unit,sub:sub0,per:per0}));
+  var fromStock='';
+  if(LATE_FROM_STOCK){
+    var all=stockList(),it=null;
+    all.forEach(function(x){if(x.id===LATE_FROM_STOCK)it=x;});
+    if(it){
+      qty=Math.min(qty,num(it.qty));
+      fromStock=it.owner||'公司';
+      it.qty=Math.max(0,num(it.qty)-qty);
+      lsSet(K.stock,all.filter(function(x){return num(x.qty)>0.0001;}));
+    }
+    LATE_FROM_STOCK='';
+  }
+  var sub=(($('#lSub')&&$('#lSub').value)||'').trim();
+  var per=Math.max(1,int(($('#lPer')&&$('#lPer').value)||1));
+  S.goods.push({gid:uid(),name:name,cost:cost,qty:qty,unit:unit,sub:sub,per:sub?per:1,
+    src:fromStock?'carry':'live',from:fromStock,t:nowHM()});
+  var lib=lsGet(K.goods,[]),ex=null;
+  lib.forEach(function(x){if(x.name===name)ex=x;});
+  if(ex){ex.cost=cost;ex.unit=unit;}else{lib.push({name:name,cost:cost,unit:unit});}
+  lsSet(K.goods,lib);
+  saveDraft();
+  $('#lName').value='';$('#lCost').value='';$('#lQty').value=1;$('#lPick').value='';
+  if($('#lUnit'))$('#lUnit').value='件';
+  if($('#lSub'))$('#lSub').value='';if($('#lPer'))$('#lPer').value='';
+  refreshFillUnit();
+  renderSale();renderOpen();renderSum();renderStk();
+  showToast('已加入「'+(S.title||'未命名場次')+'」：'+fmtQty(qty,unit)+' · '+name+(fromStock?'（ '+fromStock+'）':''));
+}
+function renderLate(){
+  var lib=lsGet(K.goods,[]),lp=$('#lPick');
+  if(lp){
+    var stockOpts=stockList().map(function(x){
+      return '<option value="S:'+x.id+'">'+esc(x.owner||'公司')+' · '+esc(x.name)+' '+qtyText(x.qty,x)+'（'+money(x.cost)+'）</option>';
+    }).join('');
+    lp.innerHTML='<option value="">— 選擇貨品 —</option>'+
+      (stockOpts?'<optgroup label="在播庫存（上次剩返）">'+stockOpts+'</optgroup>':'')+
+      '<optgroup label="常用貨品">'+lib.map(function(x,i){
+        return '<option value="L:'+i+'">'+esc(x.name)+'（'+money(x.cost)+'）</option>';
+      }).join('')+'</optgroup>';
+  }
+  var live=[];
+  S.goods.forEach(function(g,i){if(g.src==='live')live.push({g:g,i:i});});
+  var el=$('#lateTbl');
+  if(el){
+    el.innerHTML=live.length?
+      '<tr><th>已補貨品</th><th class="n">成本</th><th></th></tr>'+
+      live.map(function(o){
+        var g=o.g;
+        return '<tr><td>'+esc(g.name)+'<div class="mini">'+esc(g.t||'')+' 補 · '+money(g.cost)+' × '+fmtQty(g.qty,uOf(g))+'</div></td>'+
+          '<td class="n">'+money(num(g.cost)*num(g.qty))+'</td>'+
+          '<td class="n" style="width:38px"><button class="x" onclick="delGood('+o.i+')">×</button></td></tr>';
+      }).join('')
+      :'<tr><td class="empty">本場未補過貨</td></tr>';
+  }
+  var pl=$('#latePill');
+  if(pl)pl.textContent=live.length?live.length+' 項 · '+money(live.reduce(function(a,o){return a+num(o.g.cost)*num(o.g.qty);},0)):'';
+}
+function hostList(){return S.hosts.length?S.hosts:[''];}
+function setAfter(v){
+  S.after=v||'none';
+  if(S.after==='none')S.returns={};
+  saveDraft();renderSale();renderSum();
+}
+function setCarryTo(v){S.carryTo=v;saveDraft();}
+function setReturn(gid,v,u){
+  var g=null;S.goods.forEach(function(x){if(x.gid===gid)g=x;});
+  var q=toBig(v,u||(g&&g.unit)||'',g||{});
+  if(g)q=Math.min(q,num(g.qty));
+  q=Math.max(0,Math.round(q*100000000)/100000000);
+  if(q)S.returns[gid]=q;else delete S.returns[gid];
+  saveDraft();
+  var c=calc();
+  if($('#retQty'))$('#retQty').textContent=c.unsoldPcs;
+  if($('#retCost'))$('#retCost').textContent=money(c.unsoldCost);
+  if($('#retPill'))$('#retPill').textContent=c.unsoldPcs?qtyText(c.unsoldPcs,{unit:'件'})+' · '+money(c.unsoldCost):'';
+  if($('#qCogs'))$('#qCogs').textContent=money(c.soldCost);
+  if($('#qGross'))$('#qGross').textContent=money(c.rev-c.soldCost);
+  renderSum();
+}
+function chgRetUnit(gid){
+  var g=null;S.goods.forEach(function(x){if(x.gid===gid)g=x;});
+  if(!g)return;
+  var sel=$('#ru_'+gid), inp=$('#rv_'+gid);
+  if(!sel||!inp)return;
+  var u=sel.value;
+  RETUNIT[gid]=u;
+  var big=num(S.returns[gid]);
+  var shown=(g.sub&&u===g.sub)?Math.round(big*num(g.per)*1000)/1000:big;
+  inp.value=shown||'';
+}
+function renderAfter(){
+  var mode=S.after||'none';
+  var sel=$('#afterSel'); if(sel)sel.value=mode;
+  var on=mode!=='none';
+  var box=$('#retBox'); if(box)box.style.display=on?'block':'none';
+  var c=calc();
+  if($('#retPill'))$('#retPill').textContent=on?(c.unsoldPcs?c.unsoldPcs+' 件 · '+money(c.unsoldCost):(mode==='carry'?'待填剩餘':'已開啟')):'';
+  if(!on)return;
+  var ct=$('#carryTo'), cb=$('#carryToBox');
+  if(cb)cb.style.display=(mode==='carry')?'block':'none';
+  if(ct&&mode==='carry'){
+    var hs=hostList();
+    if(!S.carryTo||hs.indexOf(S.carryTo)<0)S.carryTo=hs[0]||'';
+    ct.innerHTML=hs.map(function(h){return '<option value="'+esc(h)+'"'+(S.carryTo===h?' selected':'')+'>'+esc(h||'（未指定直播主）')+'</option>';}).join('');
+  }
+  if($('#retLabel'))$('#retLabel').textContent=(mode==='carry'?'結轉件數':'退回件數');
+  var rows=S.goods.map(function(g){
+    var q=num(S.returns[g.gid]);
+    var u=RETUNIT[g.gid]||g.unit||'件';
+    var shown=(g.sub&&u===g.sub)?Math.round(q*num(g.per)*1000)/1000:q;
+    return '<tr><td>'+esc(g.name)+'<div class="mini">領 '+qtyText(g.qty,g)+' · 成本 '+money(g.cost)+'</div></td>'+
+      '<td class="n" style="width:120px">'+
+        '<select id="ru_'+g.gid+'" onchange="chgRetUnit(\''+g.gid+'\')" style="width:60px;display:inline-block;padding:6px 2px;font-size:12px">'+unitOpts(g,u)+'</select>'+
+        '<input type="number" min="0" step="any" value="'+(shown||'')+'" id="rv_'+g.gid+'" placeholder="0" style="width:52px;display:inline-block;text-align:right;padding:6px 4px" oninput="setReturn(\''+g.gid+'\',this.value,this.parentNode.querySelector(\'select\').value)">'+
+      '</td></tr>';
+  }).join('');
+  var t=$('#retTbl');
+  if(t)t.innerHTML=S.goods.length?'<tr><th>貨品</th><th class="n">'+(mode==='carry'?'剩幾':'退回')+'</th></tr>'+rows:'<tr><td class="empty">先到①領貨</td></tr>';
+  if($('#retQty'))$('#retQty').textContent=c.unsoldPcs;
+  if($('#retCost'))$('#retCost').textContent=money(c.unsoldCost);
+}
+function renderHostStock(){
+  var el=$('#hostStock'); if(!el)return;
+  var all=stockList();
+  if(!all.length||!S.hosts.length){el.style.display='none';el.innerHTML='';return;}
+  var mine=all.filter(function(x){return S.hosts.indexOf(x.owner)>=0;});
+  var comp=all.filter(function(x){return x.owner==='公司';});
+  if(!mine.length&&!comp.length){el.style.display='none';el.innerHTML='';return;}
+  function block(title,list){
+    if(!list.length)return '';
+    var rows=list.map(function(x){
+      var u=(x.sub&&num(x.per)>1)?x.sub:(x.unit||'件');
+      var shown=(x.sub&&u===x.sub)?Math.round(num(x.qty)*num(x.per)*1000)/1000:num(x.qty);
+      return '<tr><td><b>'+esc(x.name)+'</b><div class="mini">'+money(x.cost)+'/'+esc(x.unit||'件')+
+        (x.from?'　來自 '+esc(x.from):'')+'<br>庫存 '+qtyText(x.qty,x)+'</div></td>'+
+        '<td class="n" style="width:116px">'+
+          '<select id="hsu_'+x.id+'" onchange="chgHostUnit(\''+x.id+'\')" style="width:56px;display:inline-block;padding:6px 2px;font-size:12px">'+unitOpts(x,u)+'</select>'+
+          '<input type="number" min="0.01" step="any" value="'+shown+'" id="hsq_'+x.id+'" style="width:54px;display:inline-block;text-align:right;padding:6px 4px">'+
+        '</td>'+
+        '<td class="n" style="width:52px"><button class="btn sm" onclick="takeHostStock(\''+x.id+'\')">領入</button></td></tr>';
+    }).join('');
+    return '<h2 style="margin-top:8px">'+title+' <span class="pill">'+list.length+' 款</span></h2>'+
+      '<table>'+rows+'</table>';
+  }
+  el.style.display='block';
+  el.innerHTML='<div class="card" style="background:#f3fbf9;border:1px solid #cfe8e2">'+
+    '<h2>主播庫存 · 自動帶出</h2>'+
+    '<p class="hint" style="margin-top:0">Following 直播主「'+esc(S.hosts.join('、'))+'」：以下是之前未賣完、仍在庫存嘅貨。按「領入」就加入本場。</p>'+
+    block('① '+S.hosts.join('、')+' 手上嘅貨',mine)+
+    block('② 公司庫存（未發出，可領用）',comp)+
+    '</div>';
+}
+function chgHostUnit(id){
+  var it=null;stockList().forEach(function(x){if(x.id===id)it=x;});
+  if(!it)return;
+  var sel=$('#hsu_'+id),inp=$('#hsq_'+id);
+  if(!sel||!inp)return;
+  var u=sel.value;
+  var shown=(it.sub&&u===it.sub)?Math.round(num(it.qty)*num(it.per)*1000)/1000:num(it.qty);
+  inp.value=shown||'';
+}
+function takeHostStock(id){
+  var all=stockList(),it=null;
+  all.forEach(function(x){if(x.id===id)it=x;});
+  if(!it)return;
+  var inp=$('#hsq_'+id),sel=$('#hsu_'+id);
+  var u=(sel&&sel.value)||(it.sub&&num(it.per)>1?it.sub:it.unit)||'件';
+  var q=inp?toBig(inp.value,u,it):num(it.qty);
+  q=Math.max(0.01,Math.min(q,num(it.qty)));
+  q=Math.round(q*100000000)/100000000;
+  S.goods.push({gid:uid(),name:it.name,cost:num(it.cost),qty:q,unit:it.unit||'件',
+    sub:it.sub||'',per:num(it.per)||1,src:'carry',from:(it.owner||'公司')});
+  it.qty=Math.max(0,num(it.qty)-q);
+  lsSet(K.stock,all.filter(function(x){return num(x.qty)>0.0001;}));
+  saveDraft();renderAll();renderStk();renderHostStock();
+  showToast('已領入「'+(S.title||'未命名場次')+'」：'+qtyText(q,it)+' · '+it.name);
+}
+function stockList(){
+  return lsGet(K.stock,[]).map(function(x){
+    if(!x.owner)x.owner=x.host||'公司';
+    return x;
+  });
+}
+function renderStk(){
+  var el=$('#p-stock'); if(!el)return;
+  var all=stockList();
+  var owners={};
+  all.forEach(function(x){var o=x.owner||'公司';owners[o]=(owners[o]||0)+num(x.qty)*num(x.cost);});
+  var total=all.reduce(function(a,x){return a+num(x.qty)*num(x.cost);},0);
+
+  var over='<div class="card"><h2>庫存總覽</h2>'+
+    '<div class="tot"><span>品項</span><b>'+all.length+' 款 · '+all.reduce(function(a,x){return a+num(x.qty);},0)+' 件</b></div>'+
+    '<div class="tot strong"><span>庫存總值（成本）</span><b>'+money(total)+'</b></div>'+
+    Object.keys(owners).map(function(o){
+      return '<div class="tot sub"><span>↳ '+esc(o==='公司'?'公司（未發給主播）':o)+'</span><b>'+money(owners[o])+'</b></div>';
+    }).join('')+
+    '</div>';
+
+  if(!all.length){
+    el.innerHTML=over+'<div class="card"><div class="empty">目前冇庫存<br><span class="mini">播後揀「退回公司」或「結轉給直播主」就會自動出現在呢度</span></div></div>';
+    return;
+  }
+
+  var sel=view.stkOwner||'';
+  var opts='<option value="">全部（'+all.length+' 款）</option>'+Object.keys(owners).sort().map(function(o){
+    return '<option value="'+esc(o)+'"'+(sel===o?' selected':'')+'>'+esc(o==='公司'?'公司':o)+'</option>';
+  }).join('');
+
+  var list=all.filter(function(x){return !sel||(x.owner||'公司')===sel;});
+  var rows=list.map(function(x){
+    var days=0;
+    if(x.from){days=Math.max(0,Math.round((new Date(today())-new Date(x.from))/86400000));}
+    var u=STKUNIT[x.id]||x.unit||'件';
+    var shown=(x.sub&&u===x.sub)?Math.round(num(x.qty)*num(x.per)*1000)/1000:num(x.qty);
+    return '<tr><td><b>'+esc(x.name)+'</b>'+
+      '<div class="mini">'+(x.owner==='公司'?'<span class="tag w">公司</span>':'<span class="tag">'+esc(x.owner)+'</span>')+
+      ' '+money(x.cost)+'/'+esc(x.unit||'件')+
+      (x.sub&&num(x.per)>1?' · 1'+esc(x.unit||'件')+'='+num(x.per)+esc(x.sub):'')+
+      '<br>庫存 '+qtyText(x.qty,x)+
+      (x.from?'　來自 '+esc(x.from)+(days?'（'+days+' 日）':''):'')+'</div></td>'+
+      '<td class="n" style="width:120px">'+
+        '<select id="stu_'+x.id+'" onchange="chgStkUnit(\''+x.id+'\')" style="width:58px;display:inline-block;padding:6px 2px;font-size:12px">'+unitOpts(x,u)+'</select>'+
+        '<input type="number" min="0.01" step="any" value="'+shown+'" id="stq_'+x.id+'" style="width:52px;display:inline-block;text-align:right;padding:6px 4px">'+
+      '</td>'+
+      '<td class="n mini" style="width:70px">'+money(num(x.cost)*num(x.qty))+'</td>'+
+      '<td class="n" style="width:92px">'+
+        '<button class="btn sm" onclick="takeStock(\''+x.id+'\')">領入</button> '+
+        '<button class="x" onclick="delStock(\''+x.id+'\')">×</button></td></tr>';
+  }).join('');
+
+  el.innerHTML=over+
+    '<div class="card">'+
+      '<h2>庫存清單 <span class="pill">'+list.length+' 款</span></h2>'+
+      '<div class="field"><label>睇邊個</label><select onchange="view.stkOwner=this.value;renderStk()">'+opts+'</select></div>'+
+      '<table><tr><th>貨品 / 位置</th><th class="n">數量</th><th class="n">成本值</th><th></th></tr>'+
+      (rows||'<tr><td class="empty" colspan="4">呢個位置冇貨</td></tr>')+'</table>'+
+      '<p class="hint">「領入」＝把貨加入當前場次（①頁嗰張單）並從庫存扣走；「×」＝貨已賣出或處理完，直接移除。</p>'+
+    '</div>';
+}
+function chgStkUnit(id){
+  var it=null;stockList().forEach(function(x){if(x.id===id)it=x;});
+  if(!it)return;
+  var sel=$('#stu_'+id),inp=$('#stq_'+id);
+  if(!sel||!inp)return;
+  var u=sel.value;STKUNIT[id]=u;
+  var shown=(it.sub&&u===it.sub)?Math.round(num(it.qty)*num(it.per)*1000)/1000:num(it.qty);
+  inp.value=shown||'';
+}
+function takeStock(id){
+  var all=stockList(), it=null;
+  all.forEach(function(x){if(x.id===id)it=x;});
+  if(!it)return;
+  var el=$('#stq_'+id), ue=$('#stu_'+id);
+  var u=(ue&&ue.value)||it.unit||'件';
+  var q=el?toBig(el.value,u,it):num(it.qty);
+  q=Math.max(0.01,Math.min(q,num(it.qty)));
+  q=Math.round(q*100000000)/100000000;
+  S.goods.push({gid:uid(),name:it.name,cost:num(it.cost),qty:q,unit:it.unit||'件',
+    sub:it.sub||'',per:num(it.per)||1,
+    src:'carry',from:(it.owner||'公司')});
+  it.qty=num(it.qty)-q;
+  lsSet(K.stock,all.filter(function(x){return num(x.qty)>0;}));
+  saveDraft();renderAll();renderStk();
+  showToast('已領入「'+(S.title||'未命名場次')+'」：'+qtyText(q,it)+' · '+it.name+'（來自 '+(it.owner||'公司')+'）');
+}
+function delStock(id){
+  var all=stockList(), it=null;
+  all.forEach(function(x){if(x.id===id)it=x;});
+  if(!it)return;
+  if(!confirm('移除「'+it.name+'」'+qtyText(it.qty,it)+'？\n（貨已賣出或者已處理完，就用呢個）'))return;
+  lsSet(K.stock,all.filter(function(x){return x.id!==id;}));
+  renderStk();showToast('已移除');
+}
+function renderSale(){
+  $('#fRev').value=(num(S.revenue)?S.revenue:'');
+  renderLate();
+  renderAfter();
+  renderCurBars();
+  var c=calc();
+  $('#qRev').textContent=money(c.rev);
+  $('#qCogs').textContent=money(c.soldCost);
+  $('#qGross').textContent=money(c.rev-c.soldCost);
+  if($('#qCogsLabel'))$('#qCogsLabel').textContent=(S.after&&S.after!=='none')?'已售成本（扣減後）':'貨品成本（領貨總成本）';
+}
+
+/* ============ ③ 結算 ============ */
+function renderSum(){
+  if($('#pFeeShow'))$('#pFeeShow').textContent=money(num(S.revenue)*PLAT_FEE_PCT/100);
+  var rows=S.others.map(function(o,i){
+    return '<tr><td>'+esc(o.name||'其他')+'</td><td class="n">'+money(o.amt)+
+      '</td><td class="n" style="width:38px"><button class="x" onclick="delOther('+i+')">×</button></td></tr>';
+  }).join('');
+  $('#otherTbl').innerHTML=rows;
+  renderCurBars();
+  var c=calc();
+  $('#sRev').textContent=money(c.rev);
+  $('#sCogsIn').textContent=money(c.costIn);
+  $('#sCogs').textContent=money(c.soldCost);
+  if($('#sRetRow')){
+    $('#sRetRow').style.display=S.hasReturn?'flex':'none';
+    $('#sRet').textContent=(c.unsoldPcs?'（'+c.unsoldPcs+' 件）':'')+' -'+money(c.unsoldCost);
+  }
+  $('#sFee').textContent=money(c.fee);
+  $('#sOther').textContent=money(c.other);
+  $('#sNet').textContent=money(c.net);
+  $('#sPct').textContent='（淨利 '+money(c.t.min)+' 起 → '+c.t.pct+'%）';
+  $('#sPool').textContent=money(c.pool);
+
+  var hs='';
+  if(!c.nHost){
+    hs='<div class="tot sub"><span>（未指定直播主）</span><b>—</b></div>';
+  }else{
+    S.hosts.forEach(function(n){
+      hs+='<div class="tot sub"><span>↳ '+esc(n)+(c.nHost>1?'（'+c.nHost+'人平分）':'')+'</span><b>'+money(c.perHost)+'</b></div>';
+    });
+  }
+  $('#hostSplit').innerHTML=hs;
+
+  var mb='';
+  if(S.hasMod){
+    mb='<div class="tot" style="border-top:1px dashed var(--line);margin-top:4px;padding-top:9px">'+
+       '<span>助手 '+esc(S.moderator||'Moderator')+' <span class="mini">（主播池 ×20%）</span></span><b>'+money(c.modBase)+'</b></div>';
+    if(c.modBonus>0){
+      mb+='<div class="tot sub"><span>↳ 淨利達 $10,000 額外獎勵（淨利 ×5%）</span><b>'+money(c.modBonus)+'</b></div>';
+    }
+    mb+='<div class="tot sub"><span>↳ 助手合計</span><b>'+money(c.modTotal)+'</b></div>';
+  }else{
+    mb='<div class="tot sub"><span>助手</span><b>無</b></div>';
+  }
+  $('#modBox').innerHTML=mb;
+  $('#sOwn').textContent=money(c.own);
+
+  var b=$('#tierBadge');
+  b.textContent=c.t.pct+'% 檔';
+  b.className='badge'+(c.net>=MOD_BONUS_NET?' g':'');
+  if(c.net<0){$('#sNet').parentNode.classList.add('neg');}else{$('#sNet').parentNode.classList.remove('neg');}
+}
+function addOther(){
+  var n=$('#oName').value.trim(), a=num($('#oAmt').value);
+  if(!n&&!a){return;}
+  S.others.push({name:n||'其他',amt:a});
+  saveDraft();
+  $('#oName').value='';$('#oAmt').value='';
+  renderSum();
+}
+function delOther(i){S.others.splice(i,1);saveDraft();renderSum();}
+
+/* ============ 存檔 ============ */
+function settle(){
+  var c=calc();
+  if(!c.rev){alert('未填銷售總額，唔可以結算');return;}
+  if(!c.nHost&&!confirm('未指定直播主，照樣存檔？'))return;
+  var msg='確定存檔本場？\n\n銷售總額：'+money(c.rev)+'\n淨利：'+money(c.net)+
+          '\n主播池（'+c.t.pct+'%）：'+money(c.pool)+
+          (c.nHost?'\n每位主播：'+money(c.perHost):'')+
+          (S.hasMod?'\n助手：'+money(c.modTotal):'')+
+          '\n公司所得：'+money(c.own);
+  if(!confirm(msg))return;
+  var ss=lsGet(K.sessions,[]);
+  var rec=JSON.parse(JSON.stringify(S));
+  rec.savedAt=new Date().toISOString();
+  rec.totals={rev:c.rev,costIn:c.costIn,costLate:c.costLate,lateN:c.lateN,unsoldCost:c.unsoldCost,unsoldPcs:c.unsoldPcs,soldCost:c.soldCost,
+              fee:c.fee,other:c.other,net:c.net,pct:c.t.pct,pool:c.pool,
+              perHost:c.perHost,modTotal:c.modTotal,modBase:c.modBase,modBonus:c.modBonus,own:c.own};
+  ss.unshift(rec);
+  lsSet(K.sessions,ss);
+  /* 退貨／結轉：剩餘貨自動入庫（公司 or 主播） */
+  if(S.after==='return'||S.after==='carry'){
+    var stock=lsGet(K.stock,[]);
+    var owner=(S.after==='carry')?((S.carryTo||S.hosts[0]||'')||'公司'):'公司';
+    S.goods.forEach(function(g){
+      var q=num(S.returns[g.gid]);
+      if(q<=0)return;
+      var found=null;
+      stock.forEach(function(x){
+        var xo=x.owner||x.host||'公司';
+        if(xo===owner&&x.name===g.name&&Math.abs(num(x.cost)-num(g.cost))<0.001)found=x;
+      });
+      if(found){found.qty=num(found.qty)+q;found.owner=owner;}
+      else stock.push({id:uid(),owner:owner,name:g.name,cost:num(g.cost),unit:uOf(g),
+        sub:g.sub||'',per:num(g.per)||1,qty:q,from:S.date});
+    });
+    lsSet(K.stock,stock);
+  }
+  dropSession();
+  show('rec');
+  alert('已存檔，計入月度匯總。'+(SP.length>1?'\n仲有 '+(SP.length-1)+' 場未結算。':''));
+}
+function abandon(){
+  if(!confirm('放棄「'+(S.title||'未命名場次')+'」這張單？已填內容會清空，不影響已存檔記錄。'))return;
+  dropSession();show('open');
+}
+
+/* ============ ④ 記錄 ============ */
+function renderRec(){
+  var ss=lsGet(K.sessions,[]);
+  $('#recCount').textContent=ss.length+' 場';
+  var months={};
+  ss.forEach(function(s){
+    var m=(s.date||'').slice(0,7)||'未知';
+    if(!months[m])months[m]={n:0,rev:0,net:0,pool:0,mod:0,own:0};
+    var t=s.totals||{};
+    months[m].n++;months[m].rev+=num(t.rev);months[m].net+=num(t.net);
+    months[m].pool+=num(t.pool);months[m].mod+=num(t.modTotal);months[m].own+=num(t.own);
+  });
+  var keys=Object.keys(months).sort().reverse();
+  var mh='<tr><th>月份</th><th class="n">場次</th><th class="n">營業額</th><th class="n">淨利</th><th class="n">主播</th><th class="n">助手</th><th class="n">公司</th></tr>';
+  var a=0,b=0,c=0,d=0,e=0;
+  keys.forEach(function(k){
+    var m=months[k];a+=m.n;b+=m.rev;c+=m.net;d+=m.pool;e+=m.mod;
+    mh+='<tr><td><b>'+k+'</b></td><td class="n">'+m.n+'</td><td class="n">'+money(m.rev)+
+        '</td><td class="n">'+money(m.net)+'</td><td class="n">'+money(m.pool)+
+        '</td><td class="n">'+money(m.mod)+'</td><td class="n">'+money(m.own)+'</td></tr>';
+  });
+  if(keys.length){
+    mh+='<tr><td><b>合計</b></td><td class="n"><b>'+a+'</b></td><td class="n"><b>'+money(b)+
+        '</b></td><td class="n"><b>'+money(c)+'</b></td><td class="n"><b>'+money(d)+
+        '</b></td><td class="n"><b>'+money(e)+'</b></td><td class="n"><b>'+money(c-d-e)+'</b></td></tr>';
+  }
+  $('#monthTbl').innerHTML=keys.length?mh:'<tr><td class="empty">未有已存檔場次</td></tr>';
+
+  var rh='<tr><th>日期 / 場次</th><th class="n">營業額</th><th class="n">淨利</th><th class="n">主播/助手</th><th class="n"></th></tr>';
+  ss.forEach(function(s,idx){
+    var t=s.totals||{};
+    var hp=Array.isArray(s.hosts)?s.hosts.join('、'):'—';
+    rh+='<tr><td><b>'+esc(s.date||'')+'</b> <span class="mini">'+esc(s.platform||'')+'</span>'+
+        '<div class="mini">'+esc(s.title||'（未命名場次）')+'</div></td>'+
+        '<td class="n">'+money(t.rev)+'</td><td class="n">'+money(t.net)+'</td>'+
+        '<td class="n mini">'+esc(hp)+(s.hasMod?'<br>＋'+esc(s.moderator||'助手'):'')+'</td>'+
+        '<td class="n" style="width:46px"><button class="btn sm line" onclick="openRec('+idx+')">🖨</button></td></tr>';
+  });
+  $('#recTbl').innerHTML=ss.length?rh:'<tr><td class="empty">未有記錄</td></tr>';
+  renderRecDetail(ss);
+}
+var RECIDX=null;
+function openRec(idx){RECIDX=idx;renderRec();
+  setTimeout(function(){var el=$('#recDetail');if(el&&el.scrollIntoView)el.scrollIntoView({behavior:'smooth',block:'start'});},60);}
+function closeRec(){RECIDX=null;renderRec();}
+function printRec(kind,idx){
+  var ss=lsGet(K.sessions,[]),rec=ss[idx];
+  if(!rec){alert('記錄唔見了，可能已被刪除');return;}
+  if(kind==='A')printA(rec);else printB(rec);
+}
+function renderRecDetail(ss){
+  var el=$('#recDetail'); if(!el)return;
+  if(RECIDX===null||!ss[RECIDX]){el.innerHTML='';return;}
+  var rec=ss[RECIDX], c=dataOf(rec);
+  var hs='';
+  if(c.nHost){
+    (rec.hosts||[]).forEach(function(n){
+      hs+='<div class="tot sub"><span>↳ '+esc(n)+(c.nHost>1?'（'+c.nHost+'人平分）':'')+'</span><b>'+money(c.perHost)+'</b></div>';
+    });
+  }
+  var mb=rec.hasMod?
+    '<div class="tot"><span>助手 '+esc(rec.moderator||'')+'（主播池 ×20%）</span><b>'+money(c.modBase)+'</b></div>'+
+    (c.modBonus>0?'<div class="tot sub"><span>↳ 淨利達 $10,000 額外 5%</span><b>'+money(c.modBonus)+'</b></div>':'')+
+    '<div class="tot sub"><span>↳ 助手合計</span><b>'+money(c.modTotal)+'</b></div>'
+    :'<div class="tot sub"><span>助手</span><b>無</b></div>';
+  el.innerHTML='<div class="card sheetcard">'+
+    '<h2>'+esc(rec.title||'未命名場次')+' <span class="pill">'+esc(rec.date)+(rec.time?' '+esc(rec.time):'')+'</span></h2>'+
+    '<div class="tot"><span>平台</span><b>'+esc(rec.platform||'—')+'</b></div>'+
+    '<div class="tot"><span>直播主</span><b>'+esc((rec.hosts||[]).join('、')||'—')+'</b></div>'+
+    '<div class="tot"><span>銷售總額</span><b>'+money(c.rev)+'</b></div>'+
+    '<div class="tot"><span>貨品成本'+(c.lateN?'（含補貨 '+c.lateN+' 項 '+money(c.costLate)+'）':'')+'</span><b>'+money(c.costIn)+'</b></div>'+
+    (rec.hasReturn?'<div class="tot sub"><span>＋ 退回公司（'+c.unsoldPcs+' 件）</span><b>-'+money(c.unsoldCost)+'</b></div>':'')+
+    '<div class="tot"><span>－ 已售成本</span><b>'+money(c.soldCost)+'</b></div>'+
+    '<div class="tot"><span>－ 平台費</span><b>'+money(c.fee)+'</b></div>'+
+    '<div class="tot"><span>－ 其他支出</span><b>'+money(c.other)+'</b></div>'+
+    '<div class="tot strong"><span>淨利</span><b>'+money(c.net)+'</b></div>'+
+    '<div class="tot"><span>主播池 <span class="mini">（淨利 × '+c.t.pct+'%）</span></span><b>'+money(c.pool)+'</b></div>'+
+    hs+mb+
+    '<div class="tot" style="border-top:1px solid var(--line);padding-top:9px"><span><b>公司所得</b></span><b>'+money(c.own)+'</b></div>'+
+    '<div class="sep"></div>'+
+    '<table><tr><th>貨品</th><th class="n">數量</th><th class="n">成本</th><th class="n">小計</th></tr>'+
+    (goodsRows(rec)||'<tr><td class="empty" colspan="4">未領貨</td></tr>')+'</table>'+
+    '<div class="sep"></div>'+
+    '<div class="row" style="margin-bottom:8px">'+
+      '<button class="btn line" onclick="printRec(\'A\','+RECIDX+')">🖨 備貨單</button>'+
+      '<button class="btn line" onclick="printRec(\'B\','+RECIDX+')">🖨 結算單</button>'+
+    '</div>'+
+    '<button class="btn ghost full sm" style="margin-bottom:8px" onclick="delRec('+RECIDX+')">刪除此場</button>'+
+    '<button class="btn ghost full sm" onclick="closeRec()">收起</button>'+
+    '<p class="hint">已存檔的單據用存檔當日嘅數字重印，之後改分成階梯都唔會影響舊單。</p>'+
+  '</div>';
+}
+function delRec(i){
+  RECIDX=null;
+  var ss=lsGet(K.sessions,[]);
+  if(!confirm('刪除「'+(ss[i].date||'')+' '+(ss[i].title||'未命名')+'」這筆記錄？'))return;
+  ss.splice(i,1);lsSet(K.sessions,ss);renderRec();
+}
+function exportReport(){
+  var ss=lsGet(K.sessions,[]);
+  if(!ss.length){alert('未有已存檔場次，報告會係空白');return;}
+  var list=ss.slice().reverse();
+  var months={};
+  list.forEach(function(s){
+    var m=(s.date||'').slice(0,7)||'未知';
+    if(!months[m])months[m]={n:0,rev:0,net:0,pool:0,mod:0,own:0};
+    var t=s.totals||{};
+    months[m].n++;months[m].rev+=num(t.rev);months[m].net+=num(t.net);
+    months[m].pool+=num(t.pool);months[m].mod+=num(t.modTotal);months[m].own+=num(t.own);
+  });
+  var mk=Object.keys(months).sort().reverse();
+  var mrows=mk.map(function(k){
+    var m=months[k];
+    return '<tr><td><b>'+k+'</b></td><td class="n">'+m.n+'</td><td class="n">'+money(m.rev)+
+      '</td><td class="n">'+money(m.net)+'</td><td class="n">'+money(m.pool)+
+      '</td><td class="n">'+money(m.mod)+'</td><td class="n">'+money(m.own)+'</td></tr>';
+  }).join('');
+  var tA=mk.reduce(function(a,k){return a+months[k].n;},0);
+  var tR=mk.reduce(function(a,k){return a+months[k].rev;},0);
+  var tN=mk.reduce(function(a,k){return a+months[k].net;},0);
+  var tP=mk.reduce(function(a,k){return a+months[k].pool;},0);
+  var tM=mk.reduce(function(a,k){return a+months[k].mod;},0);
+  var tO=mk.reduce(function(a,k){return a+months[k].own;},0);
+
+  var rows=list.map(function(s){
+    var t=s.totals||{};
+    var hp=(s.hosts||[]).join('、')||'—';
+    var md=s.hasMod?(s.moderator||'有'):'—';
+    return '<tr><td>'+esc(s.date||'')+'</td><td>'+esc(s.title||'—')+'<div class="m">'+esc(hp)+
+      (md!=='—'?' ／ 助手 '+esc(md):'')+'</div></td>'+
+      '<td class="n">'+money(t.rev)+'</td><td class="n">'+money(t.costIn)+'</td>'+
+      '<td class="n">'+(num(t.unsoldCost)?'-'+money(t.unsoldCost):'—')+'</td>'+
+      '<td class="n">'+money(t.net)+'</td><td class="n">'+num(t.pct)+'%</td>'+
+      '<td class="n">'+money(t.pool)+'</td><td class="n">'+money(t.modTotal)+'</td>'+
+      '<td class="n"><b>'+money(t.own)+'</b></td></tr>';
+  }).join('');
+
+  var html='<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">'+
+    '<meta name="viewport" content="width=device-width,initial-scale=1">'+
+    '<title>Midas Studio 直播紀錄報告</title><style>'+
+    'body{margin:0;font-family:-apple-system,"PingFang TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif;'+
+    'background:#f4f5f7;color:#16161a;font-size:14px;line-height:1.6}'+
+    '.hd{background:linear-gradient(135deg,#2b1b4d,#6b46c1);color:#fff;padding:22px 20px}'+
+    '.hd h1{margin:0;font-size:19px}.hd p{margin:4px 0 0;font-size:12px;opacity:.8}'+
+    '.wrap{max-width:1000px;margin:0 auto;padding:16px}'+
+    '.card{background:#fff;border-radius:12px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.06)}'+
+    '.card h2{margin:0 0 10px;font-size:13px;color:#6b6b75;letter-spacing:.5px}'+
+    'table{width:100%;border-collapse:collapse;font-size:12.5px}'+
+    'th,td{padding:8px 6px;border-bottom:1px solid #e8e8ee;text-align:left;vertical-align:top}'+
+    'th{font-size:11px;color:#6b6b75;font-weight:700}'+
+    '.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}'+
+    'tr:last-child td{border-bottom:0}'+
+    '.m{font-size:11px;color:#8a8a94}'+
+    '.kpi{display:flex;gap:10px;flex-wrap:wrap}'+
+    '.kpi>div{flex:1 1 140px;background:#f7f6fb;border-radius:10px;padding:12px}'+
+    '.kpi b{display:block;font-size:19px;font-variant-numeric:tabular-nums}'+
+    '.kpi span{font-size:11px;color:#6b6b75}'+
+    '.ft{text-align:center;font-size:11px;color:#9a9aa4;padding:14px}'+
+    '@media print{body{background:#fff}.card{box-shadow:none;border:1px solid #e5e5ea}'+
+    '.hd{background:#3a2a6b !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+    '@page{size:A4 landscape;margin:10mm}}'+
+    '</style></head><body>'+
+    '<div class="hd"><h1>Midas Studio · 直播紀錄報告</h1>'+
+    '<p>產生日期：'+today()+'　·　共 '+tA+' 場　·　資料由直播場次記錄系統匯出</p></div>'+
+    '<div class="wrap">'+
+    '<div class="card"><h2>總覽</h2><div class="kpi">'+
+      '<div><b>'+money(tR)+'</b><span>總營業額</span></div>'+
+      '<div><b>'+money(tN)+'</b><span>總淨利</span></div>'+
+      '<div><b>'+money(tP)+'</b><span>主播分成</span></div>'+
+      '<div><b>'+money(tO)+'</b><span>公司所得</span></div>'+
+    '</div></div>'+
+    '<div class="card"><h2>月度匯總</h2><table>'+
+    '<tr><th>月份</th><th class="n">場次</th><th class="n">營業額</th><th class="n">淨利</th>'+
+    '<th class="n">主播分成</th><th class="n">助手</th><th class="n">公司所得</th></tr>'+
+    mrows+'<tr><td><b>合計</b></td><td class="n"><b>'+tA+'</b></td><td class="n"><b>'+money(tR)+
+    '</b></td><td class="n"><b>'+money(tN)+'</b></td><td class="n"><b>'+money(tP)+
+    '</b></td><td class="n"><b>'+money(tM)+'</b></td><td class="n"><b>'+money(tO)+'</b></td></tr>'+
+    '</table></div>'+
+    '<div class="card"><h2>場次明細</h2><table>'+
+    '<tr><th>日期</th><th>場次 / 直播主</th><th class="n">營業額</th><th class="n">貨品成本</th>'+
+    '<th class="n">退回</th><th class="n">淨利</th><th class="n">檔</th><th class="n">主播池</th>'+
+    '<th class="n">助手</th><th class="n">公司</th></tr>'+rows+'</table></div>'+
+    '<div class="ft">本報告為靜態快照，數字以匯出時嘅已存檔場次為準。</div>'+
+    '</div></body></html>';
+  dl(html,'直播紀錄報告_'+today()+'.html','text/html');
+  showToast('已產生報告，可發給老闆或上載');
+}
+function exportCSV(){
+  var ss=lsGet(K.sessions,[]);
+  if(!ss.length){alert('未有記錄可匯出');return;}
+  var rows=[['日期','時間','平台','場次名稱','直播主','助手','銷售總額','領貨成本','退回公司成本','已售成本','途中補貨成本','平台費','其他支出','淨利','主播分成%','主播池','每位主播','助手所得','公司所得']];
+  ss.slice().reverse().forEach(function(s){
+    var t=s.totals||{};
+    rows.push([s.date||'',s.time||'',s.platform||'',s.title||'',
+      (s.hosts||[]).join('、'),s.hasMod?(s.moderator||'有'):'',
+      num(t.rev).toFixed(2),num(t.costIn).toFixed(2),num(t.unsoldCost).toFixed(2),num(t.soldCost).toFixed(2),num(t.costLate).toFixed(2),
+      num(t.fee).toFixed(2),num(t.other).toFixed(2),num(t.net).toFixed(2),
+      num(t.pct),num(t.pool).toFixed(2),num(t.perHost).toFixed(2),num(t.modTotal).toFixed(2),num(t.own).toFixed(2)]);
+  });
+  var csv='\ufeff'+rows.map(function(r){
+    return r.map(function(v){
+      v=String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+    }).join(',');
+  }).join('\r\n');
+  dl(csv,'midas_live_'+today()+'.csv','text/csv');
+}
+function backup(){
+  var data={exportedAt:new Date().toISOString(),sessions:lsGet(K.sessions,[]),
+            drafts:SP,goods:lsGet(K.goods,[]),tiers:TIERS};
+  dl(JSON.stringify(data,null,2),'midas_live_backup_'+today()+'.json','application/json');
+}
+function restore(inp){
+  var f=inp.files&&inp.files[0];if(!f)return;
+  var r=new FileReader();
+  r.onload=function(){
+    try{
+      var d=JSON.parse(r.result);
+      if(!d.sessions&&!d.draft&&!d.drafts)throw new Error('格式不符');
+      if(!confirm('還原備份？現有記錄會被覆蓋。'))return;
+      if(d.sessions)lsSet(K.sessions,d.sessions);
+      if(Array.isArray(d.drafts)){SP=d.drafts.map(migrate);S=SP[0];}
+      else if(d.draft){SP=[migrate(d.draft)];S=SP[0];}
+      saveDraft();
+      if(d.goods)lsSet(K.goods,d.goods);
+      if(d.tiers){TIERS=d.tiers;lsSet(K.tiers,TIERS);}
+      renderAll();alert('還原完成');
+    }catch(e){alert('讀取失敗：'+e.message);}
+    inp.value='';
+  };
+  r.readAsText(f);
+}
+function dl(content,name,type){
+  var b=new Blob([content],{type:type+';charset=utf-8'});
+  var u=URL.createObjectURL(b),a=document.createElement('a');
+  a.href=u;a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(u);a.remove();},1500);
+}
+
+/* ============ 本機資料夾存檔（File System Access API） ============ */
+var FS={handle:null,ready:false,last:null,timer:null};
+var FSFILE='midas_live_data.json';
+function fsSupported(){return !!(window.showDirectoryPicker);}
+function idbOpen(){
+  return new Promise(function(res,rej){
+    var r=indexedDB.open('midas_fs',1);
+    r.onupgradeneeded=function(){r.result.createObjectStore('handles');};
+    r.onsuccess=function(){res(r.result);};
+    r.onerror=function(){rej(r.error);};
+  });
+}
+function idbSet(k,v){return idbOpen().then(function(db){
+  return new Promise(function(res,rej){
+    var tx=db.transaction('handles','readwrite');
+    tx.objectStore('handles').put(v,k);
+    tx.oncomplete=function(){res();};tx.onerror=function(){rej(tx.error);};
+  });});}
+function idbGet(k){return idbOpen().then(function(db){
+  return new Promise(function(res,rej){
+    var tx=db.transaction('handles','readonly');
+    var rq=tx.objectStore('handles').get(k);
+    rq.onsuccess=function(){res(rq.result);};rq.onerror=function(){rej(rq.error);};
+  });});}
+function snapshot(){
+  return {savedAt:new Date().toISOString(),app:'midas-live',
+          drafts:SP,sessions:lsGet(K.sessions,[]),goods:lsGet(K.goods,[]),tiers:TIERS};
+}
+function updateFsStatus(){
+  var st=$('#fsState'),dr=$('#fsDir'),tm=$('#fsTime');
+  if(!st)return;
+  if(!fsSupported()){st.textContent='此瀏覽器不支援';dr.textContent='—';tm.textContent='—';return;}
+  if(FS.ready){
+    st.innerHTML='<span style="color:#1a9c5b">● 已綁定</span>';
+    dr.textContent=FS.handle?FS.handle.name:'—';
+    tm.textContent=FS.last?FS.last.toLocaleTimeString('en-HK'):'—';
+  }else{
+    st.textContent='未綁定（按下面選資料夾）';
+    dr.textContent='—';tm.textContent='—';
+  }
+}
+async function bindFolder(){
+  if(!fsSupported()){alert('呢個瀏覽器唔支援檔案系統存取，請用電腦版 Chrome / Edge 打開。');return;}
+  try{
+    var dir=await window.showDirectoryPicker({mode:'readwrite'});
+    var perm=await dir.queryPermission({mode:'readwrite'});
+    if(perm!=='granted')perm=await dir.requestPermission({mode:'readwrite'});
+    if(perm!=='granted'){alert('未取得寫入權限');return;}
+    FS.handle=dir;FS.ready=true;
+    try{await idbSet('live_dir',dir);}catch(e){/* IndexedDB 不可用：今次有效，下次要重新揀 */ }
+    await writeBackup(true);
+    alert('已綁定資料夾：'+dir.name+'\n之後每次改動都會自動寫入 '+FSFILE);
+  }catch(e){
+    if(e&&e.name!=='AbortError')alert('綁定失敗：'+(e&&e.message||e));
+  }
+}
+async function writeBackup(manual){
+  if(!FS.ready||!FS.handle){
+    if(manual)alert('未綁定資料夾，請先按「選擇資料夾」。');
+    return false;
+  }
+  try{
+    var fh=await FS.handle.getFileHandle(FSFILE,{create:true});
+    var w=await fh.createWritable();
+    await w.write(JSON.stringify(snapshot(),null,2));
+    await w.close();
+    FS.last=new Date();
+    updateFsStatus();
+    if(manual)showToast('已寫入 '+FSFILE);
+    return true;
+  }catch(e){
+    FS.ready=false;updateFsStatus();
+    if(manual)alert('寫入失敗：'+(e&&e.message||e)+'\n可能要再按一次「選擇資料夾」重新授權。');
+    return false;
+  }
+}
+function queueBackup(){
+  if(!FS.ready)return;
+  clearTimeout(FS.timer);
+  FS.timer=setTimeout(function(){writeBackup(false);},900);
+}
+async function readFromFolder(){
+  if(!FS.ready){alert('未綁定資料夾');return;}
+  try{
+    var fh=await FS.handle.getFileHandle(FSFILE);
+    var f=await fh.getFile();
+    var d=JSON.parse(await f.text());
+    if(!d.drafts&&!d.sessions)throw new Error('檔案內容唔似備份');
+    if(!confirm('從資料夾讀回資料？現有資料會被覆蓋。\n檔案時間：'+(d.savedAt||'未知')))return;
+    if(Array.isArray(d.drafts)&&d.drafts.length){SP=d.drafts.map(migrate);S=SP[0];saveDraft();}
+    if(Array.isArray(d.sessions))lsSet(K.sessions,d.sessions);
+    if(Array.isArray(d.goods))lsSet(K.goods,d.goods);
+    if(Array.isArray(d.tiers)&&d.tiers.length){TIERS=d.tiers;lsSet(K.tiers,TIERS);}
+    renderAll();show('rec');
+    showToast('已從資料夾讀回資料');
+  }catch(e){
+    alert('讀取失敗：'+(e&&e.name==='NotFoundError'?'資料夾內未找到 '+FSFILE:(e&&e.message||e)));
+  }
+}
+async function restoreFolderHandle(){
+  if(!fsSupported())return;
+  try{
+    var h=await idbGet('live_dir');
+    if(!h)return;
+    var perm=await h.queryPermission({mode:'readwrite'});
+    FS.handle=h;
+    if(perm==='granted'){FS.ready=true;}
+    updateFsStatus();
+  }catch(e){}
+}
+
+/* ============ 設定 ============ */
+function renderSet(){
+  var th='<tr><th>淨利門檻（$）</th><th class="n">主播分成（%）</th><th></th></tr>';
+  TIERS.forEach(function(t,i){
+    th+='<tr><td><input type="number" step="1" value="'+num(t.min)+'" oninput="setTier('+i+',\'min\',this.value)"></td>'+
+        '<td><input type="number" step="1" value="'+num(t.pct)+'" oninput="setTier('+i+',\'pct\',this.value)"></td>'+
+        '<td class="n" style="width:38px"><button class="x" onclick="delTier('+i+')">×</button></td></tr>';
+  });
+  $('#tierTbl').innerHTML=th;
+  var lib=lsGet(K.goods,[]);
+  var lh='<tr><th>貨品</th><th class="n">成本</th><th></th></tr>';
+  lib.forEach(function(x,i){
+    lh+='<tr><td>'+esc(x.name)+'</td><td class="n">'+money(x.cost)+
+        '</td><td class="n" style="width:38px"><button class="x" onclick="delLib('+i+')">×</button></td></tr>';
+  });
+  $('#libTbl').innerHTML=lib.length?lh:'<tr><td class="empty">未有常用貨品</td></tr>';
+  updateFsStatus();
+}
+function setTier(i,f,v){TIERS[i][f]=num(v);lsSet(K.tiers,TIERS);renderSum();}
+function addTier(){TIERS.push({min:0,pct:30});lsSet(K.tiers,TIERS);renderSet();}
+function delTier(i){
+  if(TIERS.length<=1){alert('最少要保留一檔');return;}
+  TIERS.splice(i,1);lsSet(K.tiers,TIERS);renderSet();renderSum();
+}
+function delLib(i){
+  var lib=lsGet(K.goods,[]);lib.splice(i,1);lsSet(K.goods,lib);renderSet();renderOpen();
+}
+function clearAll(){
+  if(!confirm('確定清空？所有場次記錄、常用貨品、草稿都會刪除，無法復原。'))return;
+  if(!confirm('最後確認：真係要清空所有資料？'))return;
+  Object.keys(K).forEach(function(k){localStorage.removeItem(K[k]);});
+  S=newDraft();TIERS=[{min:0,pct:30},{min:1000,pct:40},{min:3000,pct:50}];
+  lsSet(K.tiers,TIERS);
+  renderAll();show('open');alert('已清空');
+}
+
+/* ============ 列印 ============ */
+function head(title,rec){
+  rec=rec||S;
+  var hosts=(rec.hosts||[]).length?rec.hosts.join('、'):'—';
+  return '<h3>Midas Studio　'+title+'</h3>'+
+    '<div class="ph">'+
+    '<b>日期：'+esc(rec.date||'')+'</b>　｜　<b>開播：'+esc(rec.time||'—')+'</b>　｜　平台：'+esc(rec.platform||'')+
+    '<br><b>場次：'+esc(rec.title||'—')+'</b>　｜　直播主：'+esc(hosts)+
+    (rec.hasMod?'　｜　助手：'+esc(rec.moderator||'—'):'　｜　助手：無')+
+    '<br><span style="font-size:.92em;font-weight:400">列印日期：'+today()+'</span>'+
+    '</div>'+
+    '<div style="border-top:2px solid #6b46c1;margin:0 0 8px"></div>';
+}
+/* 取某張單的匯總數字：當前單即時計，已存檔的用當日快照（唔受日後改階梯影響） */
+function dataOf(rec){
+  rec=rec||S;
+  if(rec===S)return calc(S);
+  var t=rec.totals||{};
+  var pcs=(rec.goods||[]).reduce(function(a,g){return a+num(g.qty);},0);
+  return {rev:num(t.rev),costIn:num(t.costIn),costLate:num(t.costLate),lateN:num(t.lateN),
+    fee:num(t.fee),other:num(t.other),net:num(t.net),pool:num(t.pool),
+    nHost:(rec.hosts||[]).length,perHost:num(t.perHost),
+    modBase:num(t.modBase),modBonus:num(t.modBonus),modTotal:num(t.modTotal),
+    own:num(t.own),items:(rec.goods||[]).length,pcs:pcs,t:{pct:num(t.pct)},
+    unsoldCost:num(t.unsoldCost),unsoldPcs:num(t.unsoldPcs)};
+}
+function goodsRows(rec){
+  return (rec.goods||[]).map(function(g,i){
+    var src=g.src==='live'?'<span style="color:#a06a00">（補 '+(g.t||'')+'）</span>':
+      (g.src==='carry'?'<span style="color:#8a6d1a">（在播庫存'+(g.from?' · '+esc(g.from):'')+'）</span>':'');
+    return '<tr><td>'+(i+1)+'. '+esc(g.name)+src+'</td><td style="text-align:right">'+qtyText(g.qty,g)+
+      '</td><td style="text-align:right">'+money(g.cost)+
+      '</td><td style="text-align:right">'+money(num(g.cost)*num(g.qty))+'</td></tr>';
+  }).join('');
+}
+function printA(rec){
+  rec=rec||S;
+  var c=dataOf(rec), rows=goodsRows(rec);
+  $('#printSheet').innerHTML='<div class="pwrap">'+
+    head('直播備貨單（開播前）',rec)+
+    '<div class="sec">一、直播主及助手</div>'+
+    '<div class="ptot"><span>直播主</span><span>'+((rec.hosts||[]).length?esc(rec.hosts.join('、')):'—')+'</span></div>'+
+    '<div class="ptot"><span>助手 Moderator</span><span>'+(rec.hasMod?esc(rec.moderator||'有'):'無')+'</span></div>'+
+    '<div class="sec">二、備貨清單</div>'+
+    '<table><tr><th>貨品</th><th style="text-align:right">數量</th><th style="text-align:right">成本/件</th><th style="text-align:right">小計</th></tr>'+
+    (rows||'<tr><td colspan="4">未領貨</td></tr>')+'</table>'+
+    '<div class="ptot" style="margin-top:8px"><span>品項　'+c.items+' 款</span><span>總件數　'+c.pcs+' 件</span></div>'+
+    '<div class="ptot big"><span>領貨總成本</span><span>'+money(c.costIn)+'</span></div>'+
+    '<div class="sign"><span>領貨人簽收：______________</span><span>店長核對：______________</span></div>'+
+    '</div>';
+  setTimeout(function(){window.print();},80);
+}
+function printB(rec){
+  rec=rec||S;
+  var c=dataOf(rec);
+  var rows=goodsRows(rec);
+  var mode=rec.after||(rec.hasReturn?'return':'none');
+  var aft='';
+  if(mode!=='none'){
+    var rets=(rec.goods||[]).filter(function(g){return num((rec.returns||{})[g.gid])>0;});
+    if(rets.length){
+      var dest=mode==='carry'?((rec.carryTo||(rec.hosts||[])[0]||'直播主')+'（留待下次賣）'):'公司（退回）';
+      var rr=rets.map(function(g){
+        var q=num(rec.returns[g.gid]);
+        return '<tr><td>'+esc(g.name)+'</td><td>'+qtyText(q,g)+
+          '</td><td>'+money(num(g.cost)*q)+'</td><td>'+esc(dest)+'</td></tr>';
+      }).join('');
+      var rt=rets.reduce(function(a,g){return a+num(rec.returns[g.gid]);},0);
+      var rc=rets.reduce(function(a,g){return a+num(rec.returns[g.gid])*num(g.cost);},0);
+      aft='<div class="sec">三、未賣完貨品處理</div>'+
+        '<div class="ptot"><span>處理方式</span><span>'+(mode==='carry'?'結轉給直播主，下次再賣':'退回公司')+'</span></div>'+
+        '<table><tr><th>貨品</th><th>數量</th><th>成本</th><th>去向</th></tr>'+rr+
+        '<tr><td><b>合計</b></td><td><b>'+rets.length+' 項</b></td><td><b>'+money(rc)+'</b></td><td></td></tr></table>'+
+        '<p style="font-size:9px;color:#555;margin:4px 0 0">以上成本已從本場已售成本扣減；'+
+        (mode==='carry'?'貨物已轉入該直播主的在播庫存，下次領用時成本會再計入。':'貨物已退回公司庫存。')+'</p>';
+    }
+  }else{
+    aft='<div class="sec">三、未賣完貨品處理</div><div class="ptot"><span>處理方式</span><span>無（全部歸直播主，成本已全數計入）</span></div>';
+  }
+  var others=(rec.others||[]).map(function(o){
+    return '<div class="ptot"><span>－ '+esc(o.name||'其他')+'</span><span>'+money(o.amt)+'</span></div>';
+  }).join('');
+  var hs='';
+  if(c.nHost){
+    (rec.hosts||[]).forEach(function(n){
+      hs+='<div class="ptot"><span>'+(c.nHost>1?'（'+c.nHost+'人平分）':'')+esc(n)+'</span><span>'+money(c.perHost)+'</span></div>';
+    });
+  }else{hs='<div class="ptot"><span>（未指定直播主）</span><span>—</span></div>';}
+  var mb='';
+  if(rec.hasMod){
+    mb='<div class="ptot"><span>'+esc(rec.moderator||'助手')+'（主播池 ×20%）</span><span>'+money(c.modBase)+'</span></div>';
+    if(c.modBonus>0)mb+='<div class="ptot"><span>　└ 淨利達 $10,000 額外 5%</span><span>'+money(c.modBonus)+'</span></div>';
+    mb+='<div class="ptot big"><span>助手合計</span><span>'+money(c.modTotal)+'</span></div>';
+  }else{mb='<div class="ptot"><span>助手</span><span>無</span></div>';}
+  $('#printSheet').innerHTML='<div class="pwrap">'+
+    head('直播結算單（播後）',rec)+
+    '<div class="sec">一、銷售與成本</div>'+
+    '<div class="ptot"><span>場次銷售總額</span><span>'+money(c.rev)+'</span></div>'+
+    '<div class="ptot"><span>貨品成本（領貨全數）'+(c.lateN?'（其中途中補貨 '+c.lateN+' 項 '+money(c.costLate)+'）':'')+'</span><span>'+money(c.costIn)+'</span></div>'+
+    (rec.hasReturn?'<div class="ptot"><span>＋ 退回公司'+(c.unsoldPcs?'（'+c.unsoldPcs+' 件）':'')+'</span><span>-'+money(c.unsoldCost)+'</span></div>':'')+
+    '<div class="ptot"><span>已售成本</span><span>'+money(c.soldCost)+'</span></div>'+
+    '<div class="ptot"><span>－ 平台費（'+(num(rec.feePct)===6?'Carousell 固定 6%':
+      (num(rec.feePct)+'%'+(num(rec.feeFixed)?' + '+money(rec.feeFixed):'')))+'）</span><span>'+money(c.fee)+'</span></div>'+
+    others+
+    '<div class="ptot big"><span>淨利</span><span>'+money(c.net)+'</span></div>'+
+    '<div class="sec">二、分帳</div>'+
+    '<div class="ptot"><span>主播分成池（淨利 × '+c.t.pct+'%）</span><span>'+money(c.pool)+'</span></div>'+
+    hs+
+    mb+
+    '<div class="ptot big"><span>公司所得</span><span>'+money(c.own)+'</span></div>'+
+    aft+
+    '<div class="sec">四、貨品明細</div>'+
+    '<table><tr><th>貨品</th><th style="text-align:right">數量</th><th style="text-align:right">單位成本</th><th style="text-align:right">成本小計</th></tr>'+
+    (rows||'<tr><td colspan="4">未領貨</td></tr>')+'</table>'+
+    '<div class="sign"><span>直播主簽收：______________</span><span>助手簽收：______________</span><span>公司：______________</span></div>'+
+    '</div>';
+  setTimeout(function(){window.print();},80);
+}
+
+/* ============ 啟動 ============ */
+function renderAll(){renderOpen();renderSale();renderSum();}
+function init(){
+  Array.prototype.forEach.call(document.querySelectorAll('#tabs button'),function(b){
+    b.onclick=function(){show(b.getAttribute('data-t'));};
+  });
+  $('#gPick').onchange=function(){pickLib(this.value);};
+  fillUnits();
+  refreshFillUnit();
+  renderAll();
+  show('open');
+  restoreFolderHandle();
+}
+init();
+</script>
+</body>
+</html>
