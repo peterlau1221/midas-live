@@ -202,11 +202,12 @@ tr:last-child td{border-bottom:0}
 
     <div class="card">
       <h2>領貨清單 <span class="pill" id="goodsCount"></span></h2>
-      <div class="field"><label>貨品名稱</label><input type="text" id="gName" placeholder="例：One Piece OP-05"></div>
+      <div class="field"><label>貨品名稱</label><input type="text" id="gName" placeholder="例：One Piece OP-05" oninput="updateShopHint()"></div>
+      <div id="shopHint" class="hint" style="display:none;margin:-4px 0 10px"></div>
       <div class="row field">
         <div><label>成本／每件</label><input type="number" id="gCost" inputmode="decimal" step="0.01" placeholder="0"></div>
-        <div style="flex:.7"><label>數量</label><input type="number" id="gQty" inputmode="decimal" step="any" value="1" min="0.01"></div>
-        <div><label>單位</label><select id="gUnit"></select></div>
+        <div style="flex:.7"><label>數量</label><input type="number" id="gQty" inputmode="decimal" step="any" value="1" min="0.01" oninput="updateShopHint()"></div>
+        <div><label>單位</label><select id="gUnit" onchange="updateShopHint()"></select></div>
       </div>
       <details class="field" style="margin-top:-2px">
         <summary style="font-size:11.5px;color:var(--sub);font-weight:700;cursor:pointer">單位換算（可選：1 盒＝10 包、1 箱＝6 盒）</summary>
@@ -218,7 +219,7 @@ tr:last-child td{border-bottom:0}
       </details>
       <div class="field">
         <label>從常用貨品快速帶入</label>
-        <select id="gPick"><option value="">— 選擇常用貨品 —</option></select>
+        <select id="gPick" onchange="pickLib(this.value)"><option value="">— 選擇常用貨品 —</option></select>
       </div>
       <button class="btn full" onclick="addGood()">＋ 加入領貨</button>
       <div class="sep"></div>
@@ -249,10 +250,11 @@ tr:last-child td{border-bottom:0}
         <label>從常用貨品帶入</label>
         <select id="lPick" onchange="pickLate(this.value)"><option value="">— 選擇常用貨品 —</option></select>
       </div>
-      <div class="field"><label>貨品名稱</label><input type="text" id="lName" placeholder="例：OP-05"></div>
+      <div class="field"><label>貨品名稱</label><input type="text" id="lName" placeholder="例：OP-05" oninput="updateShopHint()"></div>
+      <div id="shopHintLate" class="hint" style="display:none;margin:-4px 0 10px"></div>
       <div class="row field">
         <div><label>成本／每件</label><input type="number" id="lCost" inputmode="decimal" step="0.01" placeholder="0"></div>
-        <div style="flex:.8"><label>數量</label><input type="number" id="lQty" inputmode="decimal" step="any" value="1" min="0.01"></div>
+        <div style="flex:.8"><label>數量</label><input type="number" id="lQty" inputmode="decimal" step="any" value="1" min="0.01" oninput="updateShopHint()"></div>
         <div style="flex:.85"><label>用咩單位填</label><select id="lFillUnit"></select></div>
         <div style="flex:.85"><label>貨品單位</label><select id="lUnit" onchange="refreshFillUnit()"></select></div>
       </div>
@@ -1010,7 +1012,7 @@ function updNum(f,v){S[f]=num(v);saveDraft();renderSale();renderSum();renderOpen
 function pickLib(i){
   if(i==='')return;
   var lib=lsGet(K.goods,[]);var it=lib[num(i)];
-  if(it){$('#gName').value=it.name;$('#gCost').value=it.cost;$('#gQty').value=1;$('#gPick').value='';}
+  if(it){$('#gName').value=it.name;$('#gCost').value=it.cost;$('#gQty').value=1;$('#gPick').value='';updateShopHint();}
 }
 function addGood(){
   var name=$('#gName').value.trim();
@@ -1019,6 +1021,7 @@ function addGood(){
   var unit=($('#gUnit')&&$('#gUnit').value)||'件';
   var sub=(($('#gSub')&&$('#gSub').value)||'').trim();
   var per=Math.max(1,int(($('#gPer')&&$('#gPer').value)||1));
+  if(!warnShopExceed(name,qty,unit,sub,per))return;
   S.goods.push({gid:uid(),name:name,cost:cost,qty:qty,unit:unit,sub:sub,per:sub?per:1,src:'pre'});
   var lib=lsGet(K.goods,[]);
   var ex=null;lib.forEach(function(x){if(x.name===name)ex=x;});
@@ -1027,12 +1030,14 @@ function addGood(){
   saveDraft();
   $('#gName').value='';$('#gCost').value='';$('#gQty').value=1;if($('#gUnit'))$('#gUnit').value='件';
   if($('#gSub'))$('#gSub').value='';if($('#gPer'))$('#gPer').value='';
-  renderOpen();renderSale();
+  renderOpen();renderSale();updateShopHint();
 }
 function delGood(i){
   var g=S.goods[i];
   if(g&&S.unsold[g.gid]!==undefined)delete S.unsold[g.gid];
-  S.goods.splice(i,1);saveDraft();renderOpen();renderSale();renderSum();
+  if(g&&g.src==='carry')returnCarryToStock(g);
+  S.goods.splice(i,1);saveDraft();renderOpen();renderSale();renderSum();renderHostStock();
+  if(g&&g.src==='carry')showToast('已退返存貨：'+g.name+' '+qtyText(g.qty,g));
 }
 
 /* ============ ② 播後登記 ============ */
@@ -1115,6 +1120,7 @@ function addLate(){
   }
   var sub=(($('#lSub')&&$('#lSub').value)||'').trim();
   var per=Math.max(1,int(($('#lPer')&&$('#lPer').value)||1));
+  if(!fromStock&&!warnShopExceed(name,qty,unit,sub,per))return;
   S.goods.push({gid:uid(),name:name,cost:cost,qty:qty,unit:unit,sub:sub,per:sub?per:1,
     src:fromStock?'carry':'live',from:fromStock,t:nowHM()});
   var lib=lsGet(K.goods,[]),ex=null;
@@ -1246,10 +1252,17 @@ function renderHostStock(){
       '<table>'+rows+'</table>';
   }
   el.style.display='block';
-  el.innerHTML='<div class="card" style="background:#f3fbf9;border:1px solid #cfe8e2">'+
-    '<h2>主播庫存 · 自動帶出</h2>'+
-    '<p class="hint" style="margin-top:0">Following 直播主「'+esc(S.hosts.join('、'))+'」：以下是之前未賣完、仍在庫存嘅貨。按「領入」就加入本場。</p>'+
-    block('① '+S.hosts.join('、')+' 手上嘅貨',mine)+
+  var mineHtml='';
+  S.hosts.forEach(function(h){
+    var list=mine.filter(function(x){return x.owner===h;});
+    if(list.length)mineHtml+=block('① '+h+' 而家持有存貨（必須帶入本場）',list);
+  });
+  el.innerHTML='<div class="card" style="background:#fff8ec;border:1px solid #ecd9ae">'+
+    '<h2>你而家持有存貨</h2>'+
+    (mine.length?'<p class="hint" style="margin-top:0;color:#8a5a00"><b>⚠ 以下係直播主之前未賣完嘅存貨，今場必須帶埋入嚟賣，唔可以淨係攞新貨。未帶入晒，結算會被阻止。</b></p>'+
+      '<button class="btn gold full" onclick="bringAllHostStock()">＋ 帶入全部存貨（'+mine.length+' 款）</button>'
+      :'<p class="hint" style="margin-top:0">直播主手上冇存貨，可以直接攞新貨。</p>')+
+    mineHtml+
     block('② 公司庫存（未發出，可領用）',comp)+
     '</div>';
 }
@@ -1277,6 +1290,100 @@ function takeHostStock(id){
   lsSet(K.stock,all.filter(function(x){return num(x.qty)>0.0001;}));
   saveDraft();renderAll();renderStk();renderHostStock();
   showToast('已領入「'+(S.title||'未命名場次')+'」：'+qtyText(q,it)+' · '+it.name);
+}
+
+/* ============ 存貨強制帶入 + 鋪頭庫存提示 ============ */
+/* 本場直播主手上仲持有嘅存貨（未帶入本場嗰啲；帶入後會即時由庫存扣走） */
+function hostHoldings(){
+  if(!S.hosts.length)return [];
+  return stockList().filter(function(x){
+    return S.hosts.indexOf(x.owner)>=0&&num(x.qty)>0.0001;
+  });
+}
+function bringAllHostStock(){
+  var all=stockList(),mine=all.filter(function(x){
+    return S.hosts.indexOf(x.owner)>=0&&num(x.qty)>0.0001;
+  });
+  if(!mine.length){showToast('冇存貨要帶入');return;}
+  mine.forEach(function(it){
+    S.goods.push({gid:uid(),name:it.name,cost:num(it.cost),qty:num(it.qty),unit:it.unit||'件',
+      sub:it.sub||'',per:num(it.per)||1,src:'carry',from:(it.owner||'公司')});
+    it.qty=0;
+  });
+  lsSet(K.stock,all.filter(function(x){return num(x.qty)>0.0001;}));
+  saveDraft();renderAll();renderHostStock();
+  showToast('已帶入全部存貨（'+mine.length+' 款）入本場');
+}
+/* 刪走/放棄已帶入嘅存貨時退返庫存，唔好唔見咗 */
+function returnCarryToStock(g){
+  var all=stockList(),owner=g.from||'公司',found=null;
+  all.forEach(function(x){
+    if((x.owner||'公司')===owner&&x.name===g.name&&Math.abs(num(x.cost)-num(g.cost))<0.001)found=x;
+  });
+  if(found)found.qty=num(found.qty)+num(g.qty);
+  else all.push({id:uid(),owner:owner,name:g.name,cost:num(g.cost),unit:g.unit||'件',
+    sub:g.sub||'',per:num(g.per)||1,qty:num(g.qty),from:S.date});
+  lsSet(K.stock,all);
+}
+/* 鋪頭庫存（管理員共用資料，主播機可能冇；冇就唔顯示，唔好出錯） */
+function shopStockFor(name){
+  name=String(name||'').trim();if(!name)return null;
+  var list=[];try{list=shopStockList();}catch(e){return null;}
+  if(!list.length)return null;
+  var hit=null;
+  list.forEach(function(x){if(String(x.name||'').trim()===name)hit=x;});
+  return hit;
+}
+/* 將領貨數量換算成鋪頭庫存單位；單位唔同又換算唔到就回 null（唔警告） */
+function qtyInShopUnit(qty,unit,sub,per,shop){
+  var su=shop.unit||'件';
+  if(unit===su)return num(qty);
+  if(sub&&su===sub&&num(per)>1)return num(qty)*num(per);
+  return null;
+}
+function shopTakenQty(name,shop){
+  var total=0;
+  S.goods.forEach(function(g){
+    if(g.src==='carry'||String(g.name||'').trim()!==String(name).trim())return;
+    var q=qtyInShopUnit(g.qty,g.unit||'件',g.sub,g.per,shop);
+    if(q!==null)total+=q;
+  });
+  return total;
+}
+function warnShopExceed(name,qty,unit,sub,per){
+  var shop=shopStockFor(name);if(!shop)return true;
+  var q=qtyInShopUnit(qty,unit,sub,per,shop);if(q===null)return true;
+  var taken=shopTakenQty(name,shop),remain=num(shop.qty)-taken;
+  if(q<=remain+0.0001)return true;
+  return confirm('⚠ 鋪頭庫存唔夠：\n「'+name+'」鋪頭剩 '+fmtQty(Math.max(0,remain))+' '+(shop.unit||'件')+
+    (taken?'（本場已領 '+fmtQty(taken)+' '+(shop.unit||'件')+'）':'')+
+    '，你而家領 '+fmtQty(q)+' '+(shop.unit||'件')+'。\n\n照樣加入？');
+}
+function updateShopHint(){
+  [['shopHint','gName','gQty','gUnit','gSub','gPer'],
+   ['shopHintLate','lName','lQty','lUnit','lSub','lPer']].forEach(function(ids){
+    var el=document.getElementById(ids[0]);if(!el)return;
+    var nameEl=document.getElementById(ids[1]);
+    var name=nameEl?(nameEl.value||'').trim():'';
+    var shop=name?shopStockFor(name):null;
+    if(!shop){el.style.display='none';el.innerHTML='';return;}
+    var qtyEl=document.getElementById(ids[2]),unitEl=document.getElementById(ids[3]);
+    var subEl=document.getElementById(ids[4]),perEl=document.getElementById(ids[5]);
+    var qty=qtyEl?num(qtyEl.value):0,unit=(unitEl&&unitEl.value)||'件';
+    var sub=subEl?(subEl.value||'').trim():'',per=perEl?num(perEl.value)||1:1;
+    if(ids[0]==='shopHintLate'){ /* 補貨數量可能用小單位填，換返大單位先比較 */
+      var fu=document.getElementById('lFillUnit');
+      qty=toBig(qty,(fu&&fu.value)||unit,{unit:unit,sub:sub,per:per});
+    }
+    var taken=shopTakenQty(name,shop),remain=num(shop.qty)-taken;
+    var q=qtyInShopUnit(qty,unit,sub,per,shop);
+    var over=(q!==null&&q>remain+0.0001);
+    el.style.display='block';
+    el.style.color=over?'#b00020':'';
+    el.innerHTML='鋪頭庫存剩 <b>'+fmtQty(Math.max(0,remain))+' '+esc(shop.unit||'件')+'</b>'+
+      (taken?'（本場已領 '+fmtQty(taken)+' '+esc(shop.unit||'件')+'）':'')+
+      (over?'　⚠ 領嘅數量多過鋪頭剩餘':'');
+  });
 }
 function stockList(){
   return lsGet(K.stock,[]).map(function(x){
@@ -1747,6 +1854,13 @@ function delOther(i){S.others.splice(i,1);saveDraft();renderSum();}
 
 /* ============ 存檔 ============ */
 function settle(){
+  var held=hostHoldings();
+  if(held.length){
+    alert('唔可以結算：直播主仲有存貨未帶入本場，必須帶埋入嚟賣。\n\n'+
+      held.map(function(x){return '· '+(x.owner||'')+'：'+x.name+' '+qtyText(x.qty,x);}).join('\n')+
+      '\n\n請返①開播備貨頁，撳「帶入全部存貨」之後先再結算。');
+    show('open');return;
+  }
   var c=calc();
   if(!c.rev){alert('未填銷售總額，唔可以結算');return;}
   if(!c.nHost&&!confirm('未指定直播主，照樣存檔？'))return;
@@ -1788,7 +1902,8 @@ function settle(){
   if(confirm('出結算圖分享去 WhatsApp？'))settleImage(rec);
 }
 function abandon(){
-  if(!confirm('放棄「'+(S.title||'未命名場次')+'」這張單？已填內容會清空，不影響已存檔記錄。'))return;
+  if(!confirm('放棄「'+(S.title||'未命名場次')+'」這張單？已填內容會清空，不影響已存檔記錄。帶入嘅存貨會退返庫存。'))return;
+  S.goods.forEach(function(g){if(g.src==='carry')returnCarryToStock(g);});
   dropSession();show('open');
 }
 
