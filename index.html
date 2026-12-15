@@ -95,6 +95,10 @@ tr:last-child td{border-bottom:0}
 .tags:empty::after{content:"未指定直播主";font-size:11.5px;color:#a0a0a8}
 .tag{display:inline-flex;align-items:center;gap:6px;background:var(--pri-soft);color:var(--pri);border-radius:999px;padding:5px 6px 5px 12px;font-size:13px;font-weight:700}
 .tag.me{background:#fdf3e3;color:#a06a00}
+.hostchips{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 9px}
+.hostchip{border:1.5px solid var(--line);background:#fff;color:#44444e;border-radius:999px;padding:8px 15px;font-size:14px;font-weight:800;font-family:inherit;cursor:pointer;min-height:40px}
+.hostchip.on{background:var(--pri);border-color:var(--pri);color:#fff;box-shadow:0 2px 8px rgba(107,70,193,.3)}
+.hostchip:active{transform:scale(.97)}
 .tagx{border:0;background:rgba(0,0,0,.06);color:inherit;width:20px;height:20px;border-radius:50%;font-size:12px;font-weight:800;line-height:1;padding:0}
 .switch{display:flex;align-items:center;gap:10px;background:#fbfbfd;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .switch input{width:auto;flex:0 0 auto;transform:scale(1.35);margin:0}
@@ -179,9 +183,10 @@ tr:last-child td{border-bottom:0}
         <div><label>場次名稱</label><input type="text" id="fTitle" placeholder="例：寶可夢卡開箱" oninput="upd('title',this.value)"></div>
       </div>
       <div class="field">
-        <label>直播主（可多位，主播分成平分）</label>
+        <label>直播主（可多位，主播分成平分）— 撳名就揀，唔使打字</label>
+        <div id="hostChips" class="hostchips"></div>
         <div class="row">
-          <div style="flex:2"><input type="text" id="hName" list="hostNameList" autocomplete="off" placeholder="打名字，可一次過打「Vanness、Peter」" onkeydown="if(event.key==='Enter'){event.preventDefault();addHost();}"></div>
+          <div style="flex:2"><input type="text" id="hName" list="hostNameList" autocomplete="off" placeholder="名單冇嘅新主播先喺度打名" onkeydown="if(event.key==='Enter'){event.preventDefault();addHost();}"></div>
           <div style="flex:0 0 auto"><button class="btn" style="height:100%;padding:0 18px" onclick="addHost()">＋</button></div>
         </div>
         <datalist id="hostNameList"></datalist>
@@ -366,7 +371,7 @@ tr:last-child td{border-bottom:0}
       <h2>同場主播登記 <span class="pill" id="coHostCount"></span></h2>
       <p class="hint" style="margin-top:0">兩位或以上主播同場，其中一位做咗登記，另一位喺呢度睇到（只睇唔改）。填你自己個主播名，要同登記入面寫法一樣；管理員開過系統更新後先會顯示。</p>
       <div class="row field" style="margin-bottom:8px">
-        <div style="flex:2"><label>我嘅主播名</label><input type="text" id="myName" list="coHostNameList" autocomplete="off" placeholder="例：達" onchange="setMyName(this.value)"></div>
+        <div style="flex:2"><label>我嘅主播名（下拉揀，唔使打字）</label><select id="myName" onchange="setMyName(this.value)"><option value="">— 揀你個名 —</option></select></div>
       </div>
       <datalist id="coHostNameList"></datalist>
       <div id="coHostBody"></div>
@@ -482,7 +487,28 @@ var SB_RESERVED_KEY='midas_live_reserved';
 var SB_CANCELLED_KEY='midas_live_cancelled_drafts';
 var SB_OVERRIDES_KEY='midas_live_session_overrides';
 var SB_DRAFT_SNAP_KEY='midas_live_draft_snapshot'; /* 同場主播登記快照 [{ownerEmail,draftId,hosts,title,date,time,goods,updatedAt}]，管理員發佈、所有人讀；只發佈 2 位或以上主播嘅未結算登記 */
-var SB_MY_NAME_KEY='midas_live_my_name'; /* 本人主播名，副主播睇同場登記用，只存本機 */ /* 管理員修正已結算場次主播 [{key,hosts,title,at,by}]，存共用行 data.sessionOverrides */ /* 管理員取消嘅登記 [{ownerEmail,ownerId,draftId,key,at,by}]，存共用行 data.cancelledDrafts，主播開頁時自動刪 */ /* 未結算已領出（預留）{at,items:[{name,unit,qty}]}，管理員發佈、所有人讀 */
+var SB_MY_NAME_KEY='midas_live_my_name';
+var SB_ROSTER_KEY='midas_live_host_roster'; /* 預設主播名單，存共用行 data.hostRoster，管理員編輯、所有人讀 */
+var DEFAULT_HOST_ROSTER=['Eliza','Vanness','ling','達','Peter','Hardy','HIN'];
+function cleanRoster(list){
+  var seen={},out=[];
+  (Array.isArray(list)?list:[]).forEach(function(n){
+    n=String(n||'').trim();
+    var k=n.toLowerCase();
+    if(n&&n!=='公司'&&!seen[k]){seen[k]=1;out.push(n);}
+  });
+  return out;
+}
+function hostRoster(){
+  var raw=localStorage.getItem(SB_ROSTER_KEY);
+  if(raw===null)return DEFAULT_HOST_ROSTER.slice(); /* 共用行未有就用預設 */
+  try{return cleanRoster(JSON.parse(raw));}catch(e){return DEFAULT_HOST_ROSTER.slice();}
+}
+function saveHostRoster(list){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  localStorage.setItem(SB_ROSTER_KEY,JSON.stringify(cleanRoster(list)));
+  sbPushShopStock(true); /* 同步畀所有主播 */
+} /* 本人主播名，副主播睇同場登記用，只存本機 */ /* 管理員修正已結算場次主播 [{key,hosts,title,at,by}]，存共用行 data.sessionOverrides */ /* 管理員取消嘅登記 [{ownerEmail,ownerId,draftId,key,at,by}]，存共用行 data.cancelledDrafts，主播開頁時自動刪 */ /* 未結算已領出（預留）{at,items:[{name,unit,qty}]}，管理員發佈、所有人讀 */
 function sbIsAdmin(email){return SB_ADMINS.indexOf(String(email||'').toLowerCase())>=0;}
 function cancelledDrafts(){var a=null;try{a=JSON.parse(localStorage.getItem(SB_CANCELLED_KEY)||'[]');}catch(e){}return Array.isArray(a)?a:[];}
 function draftCancelKey(dr){dr=dr||{};return [dr.date||'',dr.time||'',dr.title||'',(dr.hosts||[]).join(',')].join('|');}
@@ -567,6 +593,7 @@ function sbWipeLocal(){
   localStorage.removeItem(SB_OVERRIDES_KEY);
   localStorage.removeItem(SB_DRAFT_SNAP_KEY);
   localStorage.removeItem(SB_MY_NAME_KEY);
+  localStorage.removeItem(SB_ROSTER_KEY);
 }
 function sbAfterLogin(a){
   var owner=localStorage.getItem(SB_OWNER_KEY)||'';
@@ -703,6 +730,7 @@ function sbPullShopStock(){
     if(Array.isArray(cloud.cancelledDrafts))localStorage.setItem(SB_CANCELLED_KEY,JSON.stringify(cloud.cancelledDrafts));
     if(Array.isArray(cloud.sessionOverrides))localStorage.setItem(SB_OVERRIDES_KEY,JSON.stringify(cloud.sessionOverrides));
     if(Array.isArray(cloud.draftSnapshot))localStorage.setItem(SB_DRAFT_SNAP_KEY,JSON.stringify(cloud.draftSnapshot));
+    if(Array.isArray(cloud.hostRoster))localStorage.setItem(SB_ROSTER_KEY,JSON.stringify(cleanRoster(cloud.hostRoster)));
     if(sbIsAdmin(SB_AUTH.user.email)){
       var localTs=localStorage.getItem(SB_SHOP_TS_KEY)||'';
       if(cloud.savedAt&&cloud.savedAt>localTs){
@@ -841,7 +869,7 @@ function sbPushShopStock(changed){
       localStorage.setItem(SB_RESERVED_KEY,JSON.stringify({at:rsvAt,items:rsv}));
       var snap=computeDraftSnapshot();
       localStorage.setItem(SB_DRAFT_SNAP_KEY,JSON.stringify(snap));
-      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[],holdings:holds,reserved:rsv,reservedAt:rsvAt,cancelledDrafts:cancelledDrafts(),sessionOverrides:sessionOverrides(),draftSnapshot:snap,carryProcessed:Array.isArray(meta.carryProcessed)?meta.carryProcessed:[]};
+      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[],holdings:holds,reserved:rsv,reservedAt:rsvAt,cancelledDrafts:cancelledDrafts(),sessionOverrides:sessionOverrides(),draftSnapshot:snap,hostRoster:hostRoster(),carryProcessed:Array.isArray(meta.carryProcessed)?meta.carryProcessed:[]};
       var seq=++sbShopSeq;
       fetch(SB_URL+'/rest/v1/midas_data',{method:'POST',
         headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_AUTH.access_token,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
@@ -1111,6 +1139,7 @@ function renderOpen(){
 function knownHosts(){
   var seen={},out=[];
   function add(n){n=String(n||'').trim();if(n&&n!=='公司'&&!seen[n]){seen[n]=1;out.push(n);}}
+  hostRoster().forEach(add);
   (lsGet(K.hosts,[])||[]).forEach(add);
   (lsGet(K.sessions,[])||[]).forEach(function(r){(r.hosts||[]).forEach(add);add(r.moderator);});
   if(typeof SP!=='undefined')SP.forEach(function(r){(r.hosts||[]).forEach(add);add(r.moderator);});
@@ -1132,8 +1161,25 @@ function rememberHosts(names){
   if(changed)lsSet(K.hosts,list);
   refreshHostList();
 }
+function renderHostChips(){
+  var el=document.getElementById('hostChips');if(!el)return;
+  var roster=hostRoster();
+  if(!roster.length){el.innerHTML='<span class="mini">預設名單係空，喺下面打名加入</span>';return;}
+  el.innerHTML=roster.map(function(n,i){
+    var on=S.hosts.some(function(h){return normName(h)===normName(n);});
+    return '<button type="button" class="hostchip'+(on?' on':'')+'" onclick="toggleHostChip('+i+')">'+(on?'✓ ':'')+esc(n)+'</button>';
+  }).join('');
+}
+function toggleHostChip(i){
+  var n=hostRoster()[i];if(!n)return;
+  var idx=-1;
+  S.hosts.forEach(function(h,j){if(normName(h)===normName(n))idx=j;});
+  if(idx>=0)S.hosts.splice(idx,1);else S.hosts.push(n);
+  saveDraft();renderOpen();renderSum();
+}
 function renderHosts(){
   refreshHostList();
+  renderHostChips();
   var h=S.hosts.map(function(n,i){
     return '<span class="tag">'+esc(n)+' <button class="tagx" onclick="delHost('+i+')">×</button></span>';
   }).join('');
@@ -2366,6 +2412,45 @@ function printAllStock(){
   $('#printSheet').innerHTML=html;
   setTimeout(function(){window.print();},80);
 }
+function rosterCardHtml(){
+  var roster=hostRoster();
+  var h='<div class="card"><h2>預設主播名單 <span class="pill">'+roster.length+' 位</span></h2>'
+    +'<p class="hint" style="margin-top:0">主播喺①備貨撳名就揀到，唔使打字打錯。加減名之後即時同步畀所有主播。</p>';
+  if(roster.length){
+    h+='<div class="tags" style="margin:0 0 10px">'+roster.map(function(n,i){
+      return '<span class="tag">'+esc(n)+' <button class="tagx" title="移除" onclick="delRosterHost('+i+')">×</button></span>';
+    }).join('')+'</div>';
+  }else h+='<div class="empty">名單係空</div>';
+  h+='<div class="row field" style="margin-bottom:0">'
+    +'<div style="flex:2"><input type="text" id="rosterName" autocomplete="off" placeholder="新主播名，例：Hardy" onkeydown="if(event.key===\'Enter\'){event.preventDefault();addRosterHost();}"></div>'
+    +'<div style="flex:0 0 auto"><button class="btn" style="height:100%;padding:0 18px" onclick="addRosterHost()">＋ 加入名單</button></div></div>'
+    +'<button class="btn ghost sm" style="margin-top:10px" onclick="resetRoster()">回復預設名單</button>'
+    +'</div>';
+  return h;
+}
+function addRosterHost(){
+  var inp=document.getElementById('rosterName');
+  var n=String((inp&&inp.value)||'').trim();
+  if(!n)return;
+  var roster=hostRoster();
+  if(roster.some(function(x){return normName(x)===normName(n);})){showToast('「'+n+'」已經喺名單');return;}
+  roster.push(n);saveHostRoster(roster);
+  renderStk();renderHosts();renderCoHostDrafts();
+  showToast('已加入預設名單：'+n);
+}
+function delRosterHost(i){
+  var roster=hostRoster(),n=roster[i];if(!n)return;
+  if(!confirm('由預設名單移除「'+n+'」？\n（唔影響已有場次記錄）'))return;
+  roster.splice(i,1);saveHostRoster(roster);
+  renderStk();renderHosts();renderCoHostDrafts();
+  showToast('已移除：'+n);
+}
+function resetRoster(){
+  if(!confirm('回復預設主播名單？\n'+DEFAULT_HOST_ROSTER.join('、')))return;
+  saveHostRoster(DEFAULT_HOST_ROSTER.slice());
+  renderStk();renderHosts();renderCoHostDrafts();
+  showToast('已回復預設名單');
+}
 function renderStk(){
   var el=$('#p-stock'); if(!el)return;
   if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email))){el.innerHTML='';return;}
@@ -2410,6 +2495,7 @@ function renderStk(){
     +'</div>'
     +'<p class="hint">鋪頭庫存係管理員人手維護嘅剩餘基數；主播持有來自結轉／退回記錄；未結算領出係進行中場次已領嘅貨。結算場次經管理員確認後會自動扣減鋪頭庫存（見下面「自動扣減」）；入貨後記得更新鋪頭庫存。</p></div>';
 
+  html+=rosterCardHtml();
   html+=deductCardHtml(shop);
 
   /* 按貨品彙總表 */
@@ -2855,8 +2941,20 @@ function renderCoHostDrafts(){
   var dl=$('#coHostNameList');
   if(dl)dl.innerHTML=names.sort(function(a,b){return a.localeCompare(b,'zh-Hant');})
     .map(function(n){return '<option value="'+esc(n)+'">';}).join('');
-  var inp=$('#myName'),myName=localStorage.getItem(SB_MY_NAME_KEY)||'';
-  if(inp&&document.activeElement!==inp)inp.value=myName;
+  var myName=localStorage.getItem(SB_MY_NAME_KEY)||'';
+  /* 下拉：預設名單優先，快照入面其他名補尾，自己舊名唔喺名單都保留 */
+  var opts=[],oseen={};
+  hostRoster().concat(names).concat(myName?[myName]:[]).forEach(function(n){
+    var k=normName(n);if(n&&!oseen[k]){oseen[k]=1;opts.push(n);}
+  });
+  var sel=$('#myName');
+  if(sel){
+    sel.innerHTML='<option value="">— 揀你個名 —</option>'+opts.map(function(n){
+      return '<option value="'+esc(n)+'"'+(normName(n)===normName(myName)?' selected':'')+'>'+esc(n)+'</option>';
+    }).join('');
+    sel.value=opts.some(function(n){return normName(n)===normName(myName);})?
+      opts.filter(function(n){return normName(n)===normName(myName);})[0]:'';
+  }
   var list=coHostDrafts(myName,snap,SB_AUTH?SB_AUTH.user.email:'');
   var cnt=$('#coHostCount');if(cnt)cnt.textContent=myName?list.length+' 場':'';
   if(!myName){body.innerHTML='<div class="empty">填咗你個主播名，先睇到同場登記</div>';return;}
