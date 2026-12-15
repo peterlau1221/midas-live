@@ -2751,6 +2751,11 @@ function renderStats(){
 }
 
 /* ============ ④ 記錄 ============ */
+var ADMIN_DRAFT_OPEN={};
+function toggleAdminDraftGoods(idx){
+  ADMIN_DRAFT_OPEN[idx]=!ADMIN_DRAFT_OPEN[idx];
+  renderAdminDrafts();
+}
 function renderAdminDrafts(){
   var card=$('#adminDraftCard');if(!card)return;
   var admin=!!(typeof SB_AUTH!=='undefined'&&SB_AUTH&&sbIsAdmin(SB_AUTH.user.email));
@@ -2766,13 +2771,34 @@ function renderAdminDrafts(){
     var cost=0,pcs=0;goods.forEach(function(g){cost+=num(g.cost)*num(g.qty);pcs+=num(g.qty);});
     var upd=dr.updatedAt||x.rowSavedAt||'';
     var updTxt=upd?upd.slice(5,10)+' '+upd.slice(11,16):'—';
+    var open=!!ADMIN_DRAFT_OPEN[idx];
     h+='<tr><td><b>'+esc((dr.hosts&&dr.hosts.length)?dr.hosts.join('、'):'未指定主播')+'</b>'
       +'<div class="mini">'+esc(dr.date||'')+(dr.time?' '+esc(dr.time):'')+' · '+esc(dr.title||'（未命名場次）')+'</div>'
       +'<div class="mini">'+esc(x.ownerEmail||('戶口 '+x.ownerId))+'</div></td>'
-      +'<td class="n">'+goods.length+' 款<div class="mini">'+pcs+' 件</div></td>'
+      +'<td class="n">'+goods.length+' 款<div class="mini">'+fmtQty(pcs)+' 件</div></td>'
       +'<td class="n">'+money(cost)+'</td>'
       +'<td class="n mini">'+esc(updTxt)+'</td>'
-      +'<td class="n"><button class="btn sm ghost" onclick="adminCancelDraft('+idx+')">取消登記</button></td></tr>';
+      +'<td class="n" style="white-space:nowrap"><button class="btn sm line" onclick="toggleAdminDraftGoods('+idx+')">'+(open?'收起':'睇貨品')+'</button> '
+      +'<button class="btn sm ghost" onclick="adminCancelDraft('+idx+')">取消登記</button></td></tr>';
+    if(open){
+      h+='<tr><td colspan="5" style="background:#faf8ff;padding:8px 10px">';
+      if(!goods.length){
+        h+='<div class="mini">未領貨</div>';
+      }else{
+        h+='<table style="margin:0"><tr><th>貨品</th><th class="n">數量</th><th class="n">成本／件</th><th class="n">小計</th></tr>';
+        goods.forEach(function(g){
+          var carry=g.src==='carry'||g.fromSnapshot||/存貨/.test(String(g.name||''));
+          h+='<tr><td>'+esc(g.name||'（未命名貨品）')
+            +(carry?' <span class="pill" style="color:#8a6d1a">存貨帶入'+(g.from?' · '+esc(g.from):'')+'</span>':'')
+            +'</td><td class="n">'+fmtQty(g.qty)+' '+esc(g.unit||'件')+'</td>'
+            +'<td class="n">'+money(g.cost)+'</td>'
+            +'<td class="n"><b>'+money(num(g.cost)*num(g.qty))+'</b></td></tr>';
+        });
+        h+='<tr><td><b>合計</b></td><td class="n"><b>'+fmtQty(pcs)+' 件</b></td><td></td>'
+          +'<td class="n"><b>'+money(cost)+'</b></td></tr></table>';
+      }
+      h+='</td></tr>';
+    }
   });
   $('#adminDraftTbl').innerHTML=h;
 }
