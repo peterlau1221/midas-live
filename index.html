@@ -165,12 +165,6 @@ tr:last-child td{border-bottom:0}
   <section id="p-open">
     <div id="sessCard"></div>
     <div class="card">
-      <button class="btn gold full" onclick="saveRegistration()">💾 儲存登記</button>
-      <p class="hint">填好場次資料同領貨之後撳呢度，登記會即時同步，管理員嗰邊就睇到你有冇做播前登記。</p>
-      <button class="btn ghost full" onclick="cancelRegistration()">✕ 取消呢場登記</button>
-      <p class="hint" style="margin-bottom:0">唔播呢場就撳取消，登記會刪走，帶入嘅存貨會退返，管理員嗰邊唔會再見到。</p>
-    </div>
-    <div class="card">
       <h2>場次資料</h2>
       <div class="row field">
         <div><label>日期</label><input type="date" id="fDate" onchange="upd('date',this.value)"></div>
@@ -241,6 +235,11 @@ tr:last-child td{border-bottom:0}
       <div class="tot"><span>總件數</span><b id="kPcs">0</b></div>
       <div class="tot"><span>其中：直播途中補貨</span><b id="kLate">無</b></div>
       <div class="tot strong"><span>領貨總成本</span><b id="kCost">$0.00</b></div>
+      <div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button class="btn ghost" style="padding:7px 12px;font-size:13px" onclick="cancelRegistration()">✕ 取消登記</button>
+        <button class="btn gold" style="padding:8px 18px;font-size:14px" onclick="saveRegistration()">✓ 確定登記</button>
+      </div>
+      <p class="hint" style="text-align:right;margin:6px 0 0">揀好貨撳「確定登記」，即時同步畀管理員睇。</p>
       <div class="sep"></div>
       <button class="btn line full" onclick="printA()">🖨 列印① 開播前備貨單</button>
     </div>
@@ -899,7 +898,7 @@ function saveDraft(){if(S)S.updatedAt=new Date().toISOString();lsSet(K.drafts,SP
 function saveRegistration(){
   saveDraft();
   if(typeof sbPush==='function')sbPush();
-  showToast('已儲存 ✓ 登記已同步，管理員睇到');
+  showToast('已確定登記 ✓ 管理員睇到');
 }
 function newSession(){
   var n=newDraft();SP.push(n);S=n;saveDraft();renderAll();show('open');
