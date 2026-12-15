@@ -470,7 +470,8 @@ var SB_CATALOG_KEY='midas_live_shop_catalog'; /* 鋪頭貨品目錄（名/單位
 var SB_HOLD_KEY='midas_live_holdings_snapshot'; /* 主播持有存貨快照，管理員發佈、所有人讀 */
 var SB_CLAIMS_KEY='midas_live_carry_claims'; /* 本戶口已結算帶入快照存貨記錄，跟自己行同步，防重複帶入 */
 var SB_RESERVED_KEY='midas_live_reserved';
-var SB_CANCELLED_KEY='midas_live_cancelled_drafts'; /* 管理員取消嘅登記 [{ownerEmail,ownerId,draftId,key,at,by}]，存共用行 data.cancelledDrafts，主播開頁時自動刪 */ /* 未結算已領出（預留）{at,items:[{name,unit,qty}]}，管理員發佈、所有人讀 */
+var SB_CANCELLED_KEY='midas_live_cancelled_drafts';
+var SB_OVERRIDES_KEY='midas_live_session_overrides'; /* 管理員修正已結算場次主播 [{key,hosts,title,at,by}]，存共用行 data.sessionOverrides */ /* 管理員取消嘅登記 [{ownerEmail,ownerId,draftId,key,at,by}]，存共用行 data.cancelledDrafts，主播開頁時自動刪 */ /* 未結算已領出（預留）{at,items:[{name,unit,qty}]}，管理員發佈、所有人讀 */
 function sbIsAdmin(email){return SB_ADMINS.indexOf(String(email||'').toLowerCase())>=0;}
 function cancelledDrafts(){var a=null;try{a=JSON.parse(localStorage.getItem(SB_CANCELLED_KEY)||'[]');}catch(e){}return Array.isArray(a)?a:[];}
 function draftCancelKey(dr){dr=dr||{};return [dr.date||'',dr.time||'',dr.title||'',(dr.hosts||[]).join(',')].join('|');}
@@ -483,6 +484,23 @@ function isDraftCancelled(ownerEmail,ownerId,dr){
     if(!ownerOk)return false;
     if(c.draftId&&dr.id)return String(c.draftId)===String(dr.id);
     return !!c.key&&c.key===draftCancelKey(dr);
+  });
+}
+function sessionOverrides(){var a=null;try{a=JSON.parse(localStorage.getItem(SB_OVERRIDES_KEY)||'[]');}catch(e){}return Array.isArray(a)?a:[];}
+/* 有效場次：套用管理員修正（主播名/場名）嘅副本，唔改原始記錄，sbSessKey 去重唔受影響；
+   perHost 按修正後人數重計（原本冇填主播嗰陣 perHost 存咗 0） */
+function effectiveSessions(list){
+  var ovs=sessionOverrides();
+  if(!ovs.length)return list;
+  var map={};ovs.forEach(function(o){if(o&&o.key)map[o.key]=o;});
+  return (list||[]).map(function(sess){
+    var o=map[sbSessKey(sess)];if(!o)return sess;
+    var c=JSON.parse(JSON.stringify(sess));
+    if(Array.isArray(o.hosts))c.hosts=o.hosts.slice();
+    if(o.title)c.title=o.title;
+    c._override=true;
+    if(c.totals&&c.hosts&&c.hosts.length)c.totals.perHost=num(c.totals.pool)/c.hosts.length;
+    return c;
   });
 }
 function sbSession(){
@@ -534,6 +552,7 @@ function sbWipeLocal(){
   localStorage.removeItem(SB_HOLD_KEY);
   localStorage.removeItem(SB_RESERVED_KEY);
   localStorage.removeItem(SB_CANCELLED_KEY);
+  localStorage.removeItem(SB_OVERRIDES_KEY);
 }
 function sbAfterLogin(a){
   var owner=localStorage.getItem(SB_OWNER_KEY)||'';
@@ -668,6 +687,7 @@ function sbPullShopStock(){
     if(Array.isArray(cloud.reserved))localStorage.setItem(SB_RESERVED_KEY,
       JSON.stringify({at:cloud.reservedAt||'',items:cloud.reserved}));
     if(Array.isArray(cloud.cancelledDrafts))localStorage.setItem(SB_CANCELLED_KEY,JSON.stringify(cloud.cancelledDrafts));
+    if(Array.isArray(cloud.sessionOverrides))localStorage.setItem(SB_OVERRIDES_KEY,JSON.stringify(cloud.sessionOverrides));
     if(sbIsAdmin(SB_AUTH.user.email)){
       var localTs=localStorage.getItem(SB_SHOP_TS_KEY)||'';
       if(cloud.savedAt&&cloud.savedAt>localTs){
@@ -804,7 +824,7 @@ function sbPushShopStock(changed){
       var rsvAt=(JSON.stringify(rsv)===JSON.stringify(rsvPrev.items)&&rsvPrev.at)
         ?rsvPrev.at:new Date().toISOString();
       localStorage.setItem(SB_RESERVED_KEY,JSON.stringify({at:rsvAt,items:rsv}));
-      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[],holdings:holds,reserved:rsv,reservedAt:rsvAt,cancelledDrafts:cancelledDrafts(),carryProcessed:Array.isArray(meta.carryProcessed)?meta.carryProcessed:[]};
+      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[],holdings:holds,reserved:rsv,reservedAt:rsvAt,cancelledDrafts:cancelledDrafts(),sessionOverrides:sessionOverrides(),carryProcessed:Array.isArray(meta.carryProcessed)?meta.carryProcessed:[]};
       var seq=++sbShopSeq;
       fetch(SB_URL+'/rest/v1/midas_data',{method:'POST',
         headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_AUTH.access_token,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
@@ -2530,7 +2550,7 @@ function renderStats(){
   seg.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x.getAttribute('data-p')===STATP);});
   var r=statRange();
   $('#statRange').textContent=r.label;
-  var ss=lsGet(K.sessions,[]).filter(function(x){return x.date&&x.date>=r.a&&x.date<=r.b;});
+  var ss=effectiveSessions(lsGet(K.sessions,[])).filter(function(x){return x.date&&x.date>=r.a&&x.date<=r.b;});
   var T={n:ss.length,rev:0,net:0,pool:0,mod:0,own:0},hosts={},daily={};
   ss.forEach(function(x){
     var t=x.totals||{};
@@ -2609,7 +2629,7 @@ function renderAdminDrafts(){
   $('#adminDraftTbl').innerHTML=h;
 }
 function renderRec(){
-  var ss=lsGet(K.sessions,[]);
+  var ss=effectiveSessions(lsGet(K.sessions,[]));
   $('#recCount').textContent=ss.length+' 場';
   var months={};
   ss.forEach(function(s){
@@ -2655,7 +2675,7 @@ function openRec(idx){RECIDX=idx;renderRec();
   setTimeout(function(){var el=$('#recDetail');if(el&&el.scrollIntoView)el.scrollIntoView({behavior:'smooth',block:'start'});},60);}
 function closeRec(){RECIDX=null;renderRec();}
 function printRec(kind,idx){
-  var ss=lsGet(K.sessions,[]),rec=ss[idx];
+  var ss=effectiveSessions(lsGet(K.sessions,[])),rec=ss[idx];
   if(!rec){alert('記錄唔見了，可能已被刪除');return;}
   if(kind==='A')printA(rec);else printB(rec);
 }
@@ -2696,10 +2716,54 @@ function renderRecDetail(ss){
       '<button class="btn line" onclick="printRec(\'A\','+RECIDX+')">🖨 備貨單</button>'+
       '<button class="btn line" onclick="printRec(\'B\','+RECIDX+')">🖨 結算單</button>'+
     '</div>'+
+    ((typeof SB_AUTH!=='undefined'&&SB_AUTH&&sbIsAdmin(SB_AUTH.user.email))?
+      '<button class="btn line full sm" style="margin-bottom:8px" onclick="adminFixHosts('+RECIDX+')">✏️ 修正主播</button>':'')+
+    (rec._override?'<p class="hint">主播名已由管理員修正。</p>':'')+
     '<button class="btn ghost full sm" style="margin-bottom:8px" onclick="delRec('+RECIDX+')">刪除此場</button>'+
     '<button class="btn ghost full sm" onclick="closeRec()">收起</button>'+
     '<p class="hint">已存檔的單據用存檔當日嘅數字重印，之後改分成階梯都唔會影響舊單。</p>'+
   '</div>';
+}
+/* 管理員修正已結算場次主播名：寫入共用行 sessionOverrides，所有人顯示/統計套用，原始記錄唔郁 */
+var FIX_CTX=null;
+function adminFixHosts(idx){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  var raw=lsGet(K.sessions,[])[idx];if(!raw)return;
+  var eff=effectiveSessions([raw])[0];
+  FIX_CTX={idx:idx,key:sbSessKey(raw)};
+  var old=document.getElementById('fixModal');if(old)old.remove();
+  var d=document.createElement('div');
+  d.id='fixModal';
+  d.style.cssText='position:fixed;inset:0;z-index:9998;background:rgba(20,26,46,.72);display:flex;align-items:center;justify-content:center;padding:20px';
+  d.innerHTML='<div style="background:#fff;border-radius:16px;padding:24px;max-width:380px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.4)">'
+    +'<h2 style="margin:0 0 8px;font-size:19px">修正主播</h2>'
+    +'<p style="margin:0 0 16px;color:#666;font-size:14px">'+esc(raw.date||'')+(raw.time?' '+esc(raw.time):'')+' · '+esc(eff.title||'未命名場次')+'</p>'
+    +'<label style="font-size:13px;color:#555">直播主（多位用逗號分隔）</label>'
+    +'<input id="fixHosts" type="text" value="'+esc((eff.hosts||[]).join(', '))+'" placeholder="例：達" style="width:100%;box-sizing:border-box;padding:12px;margin:4px 0 12px;border:1px solid #ccc;border-radius:8px;font-size:16px">'
+    +'<label style="font-size:13px;color:#555">場次名稱（可留空唔改）</label>'
+    +'<input id="fixTitle" type="text" value="'+esc(eff.title||'')+'" style="width:100%;box-sizing:border-box;padding:12px;margin:4px 0 6px;border:1px solid #ccc;border-radius:8px;font-size:16px" onkeydown="if(event.key===\'Enter\')confirmFixHosts()">'
+    +'<p id="fixMsg" style="min-height:20px;margin:6px 0;color:#c0392b;font-size:14px"></p>'
+    +'<div style="display:flex;gap:10px">'
+    +'<button onclick="closeFixHosts()" style="flex:1;padding:13px;border:1px solid #ccc;border-radius:8px;background:#fff;color:#333;font-size:16px;font-weight:700;cursor:pointer">取消</button>'
+    +'<button onclick="confirmFixHosts()" style="flex:1;padding:13px;border:none;border-radius:8px;background:#d4af37;color:#1a1a2e;font-size:16px;font-weight:700;cursor:pointer">確定修正</button>'
+    +'</div></div>';
+  document.body.appendChild(d);
+  var inp=document.getElementById('fixHosts');if(inp){inp.focus();inp.select();}
+}
+function closeFixHosts(){var d=document.getElementById('fixModal');if(d)d.remove();FIX_CTX=null;}
+function confirmFixHosts(){
+  if(!FIX_CTX||!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  var hosts=document.getElementById('fixHosts').value.split(/[,，、]/)
+    .map(function(x){return x.trim();}).filter(Boolean);
+  var title=document.getElementById('fixTitle').value.trim();
+  if(!hosts.length){document.getElementById('fixMsg').textContent='請填直播主名';return;}
+  var ovs=sessionOverrides().filter(function(o){return o.key!==FIX_CTX.key;});
+  ovs.push({key:FIX_CTX.key,hosts:hosts,title:title,at:new Date().toISOString(),by:SB_AUTH.user.email});
+  localStorage.setItem(SB_OVERRIDES_KEY,JSON.stringify(ovs));
+  closeFixHosts();
+  sbPushShopStock(true); /* 同步修正畀所有人 */
+  renderRec();
+  showToast('已修正主播 ✓ '+hosts.join('、'));
 }
 function delRec(i){
   RECIDX=null;
@@ -2708,7 +2772,7 @@ function delRec(i){
   ss.splice(i,1);lsSet(K.sessions,ss);renderRec();
 }
 function exportReport(){
-  var ss=lsGet(K.sessions,[]);
+  var ss=effectiveSessions(lsGet(K.sessions,[]));
   if(!ss.length){alert('未有已存檔場次，報告會係空白');return;}
   var list=ss.slice().reverse();
   var months={};
