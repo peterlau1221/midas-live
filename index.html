@@ -453,7 +453,7 @@ var SB_KEYS=['midas_live_drafts','midas_live_sessions','midas_live_goods','midas
 /* 鋪頭庫存唔跟個人行同步，改用共用行 id='shopstock'，三個管理員共用一份 */
 var SB_SHOP_KEY='midas_live_shopstock';
 var SB_SHOP_TS_KEY='midas_live_shopstock_ts';
-var SB_SHOP_META_KEY='midas_live_shopstock_meta'; /* {baselineAt,applied:[],lastAt,lastInfo} 跟共用行同步 */
+var SB_SHOP_META_KEY='midas_live_shopstock_meta'; /* {baselineAt,applied:[],lastAt,lastInfo,inventoryDate} 跟共用行同步 */
 var SB_ADJ_KEY='midas_live_stock_adjustments'; /* 管理員存貨調整 [{id,entryId,owner,name,deltaQty,unit,from,note,at,by}]，存共用行 data.adjustments */
 var SB_ADJ_TS_KEY='midas_live_stock_adjustments_ts';
 var SB_ADMINS=['peterlau1221@gmail.com','sgprotoys@gmail.com','peterlau1221+xiaobai@gmail.com'];
@@ -621,7 +621,7 @@ function sbPullShopStock(){
       var localTs=localStorage.getItem(SB_SHOP_TS_KEY)||'';
       if(cloud.savedAt&&cloud.savedAt>localTs){
         localStorage.setItem(SB_SHOP_KEY,JSON.stringify(cloud.items||[]));
-        localStorage.setItem(SB_SHOP_META_KEY,JSON.stringify({baselineAt:cloud.baselineAt||'',applied:Array.isArray(cloud.applied)?cloud.applied:[],lastAt:cloud.lastAt||'',lastInfo:cloud.lastInfo||''}));
+        localStorage.setItem(SB_SHOP_META_KEY,JSON.stringify({baselineAt:cloud.baselineAt||'',applied:Array.isArray(cloud.applied)?cloud.applied:[],lastAt:cloud.lastAt||'',lastInfo:cloud.lastInfo||'',inventoryDate:cloud.inventoryDate||''}));
         localStorage.setItem(SB_SHOP_TS_KEY,cloud.savedAt);
       }
     }
@@ -737,7 +737,7 @@ function sbPushShopStock(changed){
       var items=[];try{items=JSON.parse(localStorage.getItem(SB_SHOP_KEY)||'[]');}catch(e){}
       var meta={};try{meta=JSON.parse(localStorage.getItem(SB_SHOP_META_KEY)||'{}');}catch(e){}
       var adjs=[];try{adjs=JSON.parse(localStorage.getItem(SB_ADJ_KEY)||'[]');}catch(e){}
-      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',adjustments:Array.isArray(adjs)?adjs:[]};
+      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[]};
       var seq=++sbShopSeq;
       fetch(SB_URL+'/rest/v1/midas_data',{method:'POST',
         headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_AUTH.access_token,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
@@ -1781,6 +1781,115 @@ function deductCardHtml(shop){
   html+='</div>';
   return html;
 }
+
+/* ===== 全庫登記日期 + 一鍵打印全庫 ===== */
+function inventoryDate(){
+  var m=shopMeta();
+  if(!m.inventoryDate){ /* 第一次用：自動 set 做今日（全庫登記日）並同步共用行 */
+    m.inventoryDate=today();saveShopMeta(m);
+  }
+  return m.inventoryDate;
+}
+function setInventoryDate(v){
+  if(!v)return;
+  var m=shopMeta();m.inventoryDate=v;saveShopMeta(m);
+  renderStk();showToast('全庫登記日期已設定：'+v);
+}
+function printAllStock(){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  var shop=shopStockList();
+  var all=stockList().filter(function(x){return Math.abs(num(x.qty))>0.0001;});
+  var drafts=(typeof SP!=='undefined'&&Array.isArray(SP))?SP:[];
+  var byName={};
+  function bucket(name){
+    var k=String(name||'').trim()||'（未命名）';
+    if(!byName[k])byName[k]={name:k,shop:0,host:0,pending:0,units:{}};
+    return byName[k];
+  }
+  shop.forEach(function(x){var b=bucket(x.name);b.shop+=num(x.qty);b.units[x.unit||'件']=1;});
+  all.forEach(function(x){var b=bucket(x.name);b.host+=num(x.qty);b.units[x.unit||'件']=1;});
+  var pendingRows=[];
+  drafts.forEach(function(d){
+    (d.goods||[]).forEach(function(g){
+      if(num(g.qty)<=0)return;
+      var b=bucket(g.name);b.pending+=num(g.qty);b.units[g.unit||'件']=1;
+      pendingRows.push({draft:d,g:g});
+    });
+  });
+  var shopVal=shop.reduce(function(a,x){return a+num(x.qty)*num(x.cost);},0);
+  var hostVal=all.filter(function(x){return (x.owner||'公司')!=='公司';})
+                 .reduce(function(a,x){return a+num(x.qty)*num(x.cost);},0);
+  var compVal=all.filter(function(x){return (x.owner||'公司')==='公司';})
+                 .reduce(function(a,x){return a+num(x.qty)*num(x.cost);},0);
+  var pendVal=pendingRows.reduce(function(a,r){return a+num(r.g.qty)*num(r.g.cost);},0);
+  var R='style="text-align:right"';
+  var html='<div class="pwrap">'
+    +'<h3>Midas Studio　全庫存清單</h3>'
+    +'<div class="ph"><b>全庫登記日期：'+esc(inventoryDate())+'</b>　｜　列印日期：'+today()+'</div>'
+    +'<div style="border-top:2px solid #6b46c1;margin:0 0 8px"></div>'
+    +'<div class="sec">一、總覽（成本計）</div>'
+    +'<div class="ptot"><span>鋪頭庫存值</span><span>'+money(shopVal)+'</span></div>'
+    +'<div class="ptot"><span>主播持有值</span><span>'+money(hostVal)+'</span></div>'
+    +'<div class="ptot"><span>公司／鋪頭退回值</span><span>'+money(compVal)+'</span></div>'
+    +'<div class="ptot"><span>未結算已領出成本</span><span>'+money(pendVal)+'</span></div>'
+    +'<div class="ptot big"><span>全部合計</span><span>'+money(shopVal+hostVal+compVal+pendVal)+'</span></div>'
+    +'<div class="sec">二、鋪頭庫存（'+shop.length+' 款）</div>';
+  html+=shop.length
+    ? '<table><tr><th>貨品</th><th '+R+'>數量</th><th>單位</th><th '+R+'>成本／件</th><th '+R+'>總值</th></tr>'
+      +shop.map(function(x){
+        return '<tr><td>'+esc(x.name)+'</td><td '+R+'>'+fmtQty(x.qty)+'</td><td>'+esc(x.unit||'件')
+          +'</td><td '+R+'>'+money(x.cost)+'</td><td '+R+'>'+money(num(x.qty)*num(x.cost))+'</td></tr>';
+      }).join('')
+      +'<tr><td><b>合計</b></td><td></td><td></td><td></td><td '+R+'><b>'+money(shopVal)+'</b></td></tr></table>'
+    : '<p>未入鋪頭庫存</p>';
+  /* 主播持有（按 owner 分組，公司放最後） */
+  html+='<div class="sec">三、主播持有庫存</div>';
+  if(!all.length)html+='<p>冇主播持有記錄</p>';
+  else{
+    var owners={};
+    all.forEach(function(x){var o=x.owner||'公司';(owners[o]=owners[o]||[]).push(x);});
+    Object.keys(owners).sort(function(a,b){
+      if(a==='公司')return 1;if(b==='公司')return -1;return a.localeCompare(b);
+    }).forEach(function(o){
+      var rows=owners[o],val=rows.reduce(function(a,x){return a+num(x.qty)*num(x.cost);},0);
+      html+='<div class="ptot" style="font-weight:800"><span>'+esc(o==='公司'?'公司／鋪頭退回':o)
+        +'（'+rows.length+' 款）</span><span>'+money(val)+'</span></div>'
+        +'<table><tr><th>貨品</th><th '+R+'>數量</th><th '+R+'>成本／件</th><th '+R+'>總值</th><th>來源</th></tr>'
+        +rows.map(function(x){
+          return '<tr><td>'+esc(x.name)+'</td><td '+R+'>'+fmtQty(x.qty)+' '+esc(x.unit||'件')
+            +'</td><td '+R+'>'+money(x.cost)+'</td><td '+R+'>'+money(num(x.qty)*num(x.cost))
+            +'</td><td>'+esc(x.from||'—')+'</td></tr>';
+        }).join('')+'</table>';
+    });
+  }
+  /* 按貨品彙總 */
+  var names=Object.keys(byName).sort();
+  html+='<div class="sec">四、按貨品彙總</div>';
+  html+=names.length
+    ? '<table><tr><th>貨品</th><th '+R+'>鋪頭剩餘</th><th '+R+'>主播持有總數</th><th '+R+'>未結算領出</th><th '+R+'>合計</th></tr>'
+      +names.map(function(k){
+        var b=byName[k];
+        return '<tr><td>'+esc(b.name)+'（'+esc(Object.keys(b.units).join('/'))+'）</td>'
+          +'<td '+R+'>'+fmtQty(b.shop)+'</td><td '+R+'>'+fmtQty(b.host)+'</td>'
+          +'<td '+R+'>'+fmtQty(b.pending)+'</td><td '+R+'><b>'+fmtQty(b.shop+b.host+b.pending)+'</b></td></tr>';
+      }).join('')+'</table>'
+    : '<p>未有任何庫存資料</p>';
+  if(pendingRows.length){
+    html+='<div class="sec">五、未結算已領出</div>'
+      +'<table><tr><th>主播／場次</th><th>貨品</th><th '+R+'>領出數量</th><th '+R+'>成本</th></tr>'
+      +pendingRows.map(function(r){
+        var d=r.d,g=r.g;
+        var who=(d.hosts&&d.hosts.length)?d.hosts.join('、'):'未指定主播';
+        return '<tr><td>'+esc(who)+'（'+esc(d.date||'')+' '+esc(d.title||'未命名場次')+'）</td>'
+          +'<td>'+esc(g.name)+'</td><td '+R+'>'+fmtQty(g.qty)+' '+esc(g.unit||'件')
+          +'</td><td '+R+'>'+money(num(g.qty)*num(g.cost))+'</td></tr>';
+      }).join('')+'</table>';
+  }
+  html+='<div class="sign"><span>盤點人簽署：______________</span><span>管理員核對：______________</span></div>'
+    +'</div>';
+  $('#printSheet').innerHTML=html;
+  setTimeout(function(){window.print();},80);
+}
 function renderStk(){
   var el=$('#p-stock'); if(!el)return;
   if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email))){el.innerHTML='';return;}
@@ -1813,6 +1922,9 @@ function renderStk(){
   var pendVal=pendingRows.reduce(function(a,r){return a+num(r.g.qty)*num(r.g.cost);},0);
 
   var html='<div class="card"><h2>庫存總覽（管理員）</h2>'
+    +'<div class="row field"><div><label>全庫登記日期</label>'
+    +'<input type="date" id="invDate" value="'+esc(inventoryDate())+'" onchange="setInventoryDate(this.value)"></div>'
+    +'<div style="align-self:flex-end"><button class="btn full" onclick="printAllStock()">🖨 一鍵打印全庫</button></div></div>'
     +'<div class="statgrid">'
     +'<div class="statbox"><div class="lb">鋪頭庫存值（成本）</div><div class="vl">'+money(shopVal)+'</div></div>'
     +'<div class="statbox"><div class="lb">主播持有值（成本）</div><div class="vl">'+money(hostVal)+'</div></div>'
