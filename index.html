@@ -165,6 +165,10 @@ tr:last-child td{border-bottom:0}
   <section id="p-open">
     <div id="sessCard"></div>
     <div class="card">
+      <button class="btn gold full" onclick="saveRegistration()">💾 儲存登記</button>
+      <p class="hint" style="margin-bottom:0">填好場次資料同領貨之後撳呢度，登記會即時同步，管理員嗰邊就睇到你有冇做播前登記。</p>
+    </div>
+    <div class="card">
       <h2>場次資料</h2>
       <div class="row field">
         <div><label>日期</label><input type="date" id="fDate" onchange="upd('date',this.value)"></div>
@@ -353,6 +357,11 @@ tr:last-child td{border-bottom:0}
 
   <!-- ④ 記錄 -->
   <section id="p-rec" hidden>
+    <div class="card" id="adminDraftCard" hidden>
+      <h2>直播主登記（未結算） <span class="pill" id="adminDraftCount"></span></h2>
+      <p class="hint" style="margin-top:0">各直播主播前登記、未結算嘅場次（管理員先睇到，開頁時更新）。</p>
+      <table id="adminDraftTbl"></table>
+    </div>
     <div class="card">
       <h2>統計 <span class="pill" id="statRange"></span></h2>
       <div class="statseg" id="statSeg">
@@ -451,6 +460,7 @@ var SB_ADMINS=['peterlau1221@gmail.com','sgprotoys@gmail.com','peterlau1221+xiao
 var SB_AUTH_KEY='midas_live_auth';
 var SB_OWNER_KEY='midas_live_owner';
 var SB_OTHER_KEY='midas_live_other_keys';
+var SB_ADMIN_DRAFTS_KEY='midas_live_admin_drafts'; /* 管理員睇其他主播未結算登記，只存本機，永不推送 */
 function sbIsAdmin(email){return SB_ADMINS.indexOf(String(email||'').toLowerCase())>=0;}
 function sbSession(){
   try{var a=JSON.parse(localStorage.getItem(SB_AUTH_KEY)||'null');
@@ -496,6 +506,7 @@ function sbWipeLocal(){
   localStorage.removeItem(SB_ADJ_TS_KEY);
   localStorage.removeItem('midas_live_cloud_ts');
   localStorage.removeItem(SB_OTHER_KEY);
+  localStorage.removeItem(SB_ADMIN_DRAFTS_KEY);
 }
 function sbAfterLogin(a){
   var owner=localStorage.getItem(SB_OWNER_KEY)||'';
@@ -634,10 +645,28 @@ function sbPull(){
     var own=null,others=[];
     rows.forEach(function(r){
       if(!r.data||r.id==='shopstock')return;
-      if(r.id===SB_AUTH.user.id)own=r.data;else others.push(r.data);
+      if(r.id===SB_AUTH.user.id)own=r.data;else others.push(r);
     });
     var newest='';
     rows.forEach(function(r){if(r.id!=='shopstock'&&r.data&&r.data.savedAt>newest)newest=r.data.savedAt;});
+    if(admin){
+      /* 其他主播未結算登記：獨立存放畀管理員睇，唔入自己 drafts，推送唔會寫返出去 */
+      var adrafts=[];
+      others.forEach(function(r){
+        var d=r.data||{};
+        (Array.isArray(d['midas_live_drafts'])?d['midas_live_drafts']:[]).forEach(function(dr){
+          if(!dr)return;
+          var meaningful=(dr.title||'').trim()||(dr.hosts&&dr.hosts.length)||(dr.goods&&dr.goods.length)||num(dr.revenue);
+          if(!meaningful)return; /* 空白預設單唔顯示 */
+          adrafts.push({ownerEmail:d.email||d.ownerEmail||'',ownerId:String(r.id||'').slice(0,8),
+            rowSavedAt:d.savedAt||'',draft:dr});
+        });
+      });
+      adrafts.sort(function(a,b){return String(b.draft.updatedAt||b.rowSavedAt||'').localeCompare(String(a.draft.updatedAt||a.rowSavedAt||''));});
+      localStorage.setItem(SB_ADMIN_DRAFTS_KEY,JSON.stringify(adrafts));
+    }else{
+      localStorage.removeItem(SB_ADMIN_DRAFTS_KEY);
+    }
     var localTs=localStorage.getItem('midas_live_cloud_ts')||'';
     if(!newest||newest<=localTs){sbSyncStatus(shopOk?'ok':'err');return;}
     if(own){
@@ -649,7 +678,7 @@ function sbPull(){
       var seen={};sessions.forEach(function(s){seen[sbSessKey(s)]=1;});
       var stock=[];try{stock=JSON.parse(localStorage.getItem('midas_live_stock')||'[]');}catch(e){}
       var stockSeen={};stock.forEach(function(it){if(it.id)stockSeen[it.id]=1;});
-      others.forEach(function(d){
+      others.forEach(function(r){var d=r.data||{};
         (d['midas_live_sessions']||[]).forEach(function(s){
           var key=sbSessKey(s);
           if(!seen[key]){seen[key]=1;other.sessions[key]=1;sessions.push(s);}
@@ -675,7 +704,7 @@ function sbPush(){
   clearTimeout(sbTimer);clearTimeout(sbRetryTimer);
   sbTimer=setTimeout(function(){
     try{
-      var data={savedAt:new Date().toISOString()};
+      var data={savedAt:new Date().toISOString(),email:SB_AUTH.user.email||''};
       SB_KEYS.forEach(function(k){var v=localStorage.getItem(k);if(v)data[k]=JSON.parse(v);});
       if(sbIsAdmin(SB_AUTH.user.email)){
         var other=sbOtherKeys();
@@ -802,7 +831,12 @@ var SP=(function(){
 var S=SP[0];
 var view={stkOwner:''};
 var TIERS=lsGet(K.tiers,null)||[{min:0,pct:30},{min:1000,pct:40},{min:3000,pct:50}];
-function saveDraft(){lsSet(K.drafts,SP);}
+function saveDraft(){if(S)S.updatedAt=new Date().toISOString();lsSet(K.drafts,SP);}
+function saveRegistration(){
+  saveDraft();
+  if(typeof sbPush==='function')sbPush();
+  showToast('已儲存 ✓ 登記已同步，管理員睇到');
+}
 function newSession(){
   var n=newDraft();SP.push(n);S=n;saveDraft();renderAll();show('open');
   showToast('已新開一場（共 '+SP.length+' 場進行中）');
@@ -2154,6 +2188,29 @@ function renderStats(){
 }
 
 /* ============ ④ 記錄 ============ */
+function renderAdminDrafts(){
+  var card=$('#adminDraftCard');if(!card)return;
+  var admin=!!(typeof SB_AUTH!=='undefined'&&SB_AUTH&&sbIsAdmin(SB_AUTH.user.email));
+  card.hidden=!admin;
+  if(!admin)return;
+  var list=[];try{list=JSON.parse(localStorage.getItem(SB_ADMIN_DRAFTS_KEY)||'[]');}catch(e){}
+  $('#adminDraftCount').textContent=list.length+' 場';
+  if(!list.length){$('#adminDraftTbl').innerHTML='<tr><td class="empty">暫時冇直播主登記未結算場次</td></tr>';return;}
+  var h='<tr><th>主播 / 場次</th><th class="n">領貨</th><th class="n">領貨成本</th><th class="n">最後更新</th></tr>';
+  list.forEach(function(x){
+    var dr=x.draft||{},goods=Array.isArray(dr.goods)?dr.goods:[];
+    var cost=0,pcs=0;goods.forEach(function(g){cost+=num(g.cost)*num(g.qty);pcs+=num(g.qty);});
+    var upd=dr.updatedAt||x.rowSavedAt||'';
+    var updTxt=upd?upd.slice(5,10)+' '+upd.slice(11,16):'—';
+    h+='<tr><td><b>'+esc((dr.hosts&&dr.hosts.length)?dr.hosts.join('、'):'未指定主播')+'</b>'
+      +'<div class="mini">'+esc(dr.date||'')+(dr.time?' '+esc(dr.time):'')+' · '+esc(dr.title||'（未命名場次）')+'</div>'
+      +'<div class="mini">'+esc(x.ownerEmail||('戶口 '+x.ownerId))+'</div></td>'
+      +'<td class="n">'+goods.length+' 款<div class="mini">'+pcs+' 件</div></td>'
+      +'<td class="n">'+money(cost)+'</td>'
+      +'<td class="n mini">'+esc(updTxt)+'</td></tr>';
+  });
+  $('#adminDraftTbl').innerHTML=h;
+}
 function renderRec(){
   var ss=lsGet(K.sessions,[]);
   $('#recCount').textContent=ss.length+' 場';
@@ -2192,6 +2249,7 @@ function renderRec(){
         '<td class="n" style="width:46px"><button class="btn sm line" onclick="openRec('+idx+')">🖨</button></td></tr>';
   });
   $('#recTbl').innerHTML=ss.length?rh:'<tr><td class="empty">未有記錄</td></tr>';
+  renderAdminDrafts();
   renderStats();
   renderRecDetail(ss);
 }
