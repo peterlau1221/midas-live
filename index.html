@@ -489,7 +489,7 @@ var SB_OVERRIDES_KEY='midas_live_session_overrides';
 var SB_DRAFT_SNAP_KEY='midas_live_draft_snapshot'; /* 同場主播登記快照 [{ownerEmail,draftId,hosts,title,date,time,goods,updatedAt}]，管理員發佈、所有人讀；只發佈 2 位或以上主播嘅未結算登記 */
 var SB_MY_NAME_KEY='midas_live_my_name';
 var SB_ROSTER_KEY='midas_live_host_roster'; /* 預設主播名單，存共用行 data.hostRoster，管理員編輯、所有人讀 */
-var DEFAULT_HOST_ROSTER=['Eliza','Vanness','ling','達','Peter','Hardy','HIN','Heidi'];
+var DEFAULT_HOST_ROSTER=['Eliza','Vanness','Ling','達','Peter','Hardy','HIN','Heidi'];
 function cleanRoster(list){
   var seen={},out=[];
   (Array.isArray(list)?list:[]).forEach(function(n){
@@ -993,6 +993,14 @@ function showToast(msg){
   t.textContent=msg; t.classList.add('on');
   clearTimeout(window.__tt);
   window.__tt=setTimeout(function(){t.classList.remove('on');},2200);
+}
+function showUndoToast(msg,undoFn){
+  var t=$('#toast'); if(!t)return;
+  window.__undoFn=undoFn;
+  t.innerHTML=esc(msg)+' <button onclick="if(window.__undoFn){var f=window.__undoFn;window.__undoFn=null;f();}" style="margin-left:10px;background:#d4af37;color:#1c1630;border:0;border-radius:8px;padding:6px 14px;font-weight:700;cursor:pointer">復原</button>';
+  t.classList.add('on');
+  clearTimeout(window.__tt);
+  window.__tt=setTimeout(function(){t.classList.remove('on');window.__undoFn=null;},6000);
 }
 function curLabel(){
   return (S.title||'未命名場次')+(S.hosts.length?'　'+S.hosts.join('、'):'');
@@ -2433,23 +2441,37 @@ function addRosterHost(){
   var n=String((inp&&inp.value)||'').trim();
   if(!n)return;
   var roster=hostRoster();
-  if(roster.some(function(x){return normName(x)===normName(n);})){showToast('「'+n+'」已經喺名單');return;}
+  var idx=-1;roster.forEach(function(x,i){if(normName(x)===normName(n))idx=i;});
+  if(idx>=0){
+    if(roster[idx]===n){showToast('「'+n+'」已經喺名單');return;}
+    var oldName=roster[idx];roster[idx]=n;saveHostRoster(roster);
+    renderStk();renderHosts();renderCoHostDrafts();
+    showToast('已更新寫法：'+oldName+' → '+n);return;
+  }
   roster.push(n);saveHostRoster(roster);
   renderStk();renderHosts();renderCoHostDrafts();
   showToast('已加入預設名單：'+n);
 }
 function delRosterHost(i){
   var roster=hostRoster(),n=roster[i];if(!n)return;
-  if(!confirm('由預設名單移除「'+n+'」？\n（唔影響已有場次記錄）'))return;
   roster.splice(i,1);saveHostRoster(roster);
   renderStk();renderHosts();renderCoHostDrafts();
-  showToast('已移除：'+n);
+  showUndoToast('已移除：'+n,function(){
+    var r=hostRoster();
+    if(!r.some(function(x){return normName(x)===normName(n);})){r.splice(Math.min(i,r.length),0,n);saveHostRoster(r);}
+    renderStk();renderHosts();renderCoHostDrafts();
+    showToast('已復原：'+n);
+  });
 }
 function resetRoster(){
-  if(!confirm('回復預設主播名單？\n'+DEFAULT_HOST_ROSTER.join('、')))return;
+  var before=hostRoster();
   saveHostRoster(DEFAULT_HOST_ROSTER.slice());
   renderStk();renderHosts();renderCoHostDrafts();
-  showToast('已回復預設名單');
+  showUndoToast('已回復預設名單',function(){
+    saveHostRoster(before);
+    renderStk();renderHosts();renderCoHostDrafts();
+    showToast('已復原之前名單');
+  });
 }
 function renderStk(){
   var el=$('#p-stock'); if(!el)return;
