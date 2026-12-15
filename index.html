@@ -166,7 +166,9 @@ tr:last-child td{border-bottom:0}
     <div id="sessCard"></div>
     <div class="card">
       <button class="btn gold full" onclick="saveRegistration()">💾 儲存登記</button>
-      <p class="hint" style="margin-bottom:0">填好場次資料同領貨之後撳呢度，登記會即時同步，管理員嗰邊就睇到你有冇做播前登記。</p>
+      <p class="hint">填好場次資料同領貨之後撳呢度，登記會即時同步，管理員嗰邊就睇到你有冇做播前登記。</p>
+      <button class="btn ghost full" onclick="cancelRegistration()">✕ 取消呢場登記</button>
+      <p class="hint" style="margin-bottom:0">唔播呢場就撳取消，登記會刪走，帶入嘅存貨會退返，管理員嗰邊唔會再見到。</p>
     </div>
     <div class="card">
       <h2>場次資料</h2>
@@ -464,8 +466,22 @@ var SB_ADMIN_DRAFTS_KEY='midas_live_admin_drafts'; /* 管理員睇其他主播�
 var SB_CATALOG_KEY='midas_live_shop_catalog'; /* 鋪頭貨品目錄（名/單位/成本），由共用行同步畀所有人，入常用貨品 */
 var SB_HOLD_KEY='midas_live_holdings_snapshot'; /* 主播持有存貨快照，管理員發佈、所有人讀 */
 var SB_CLAIMS_KEY='midas_live_carry_claims'; /* 本戶口已結算帶入快照存貨記錄，跟自己行同步，防重複帶入 */
-var SB_RESERVED_KEY='midas_live_reserved'; /* 未結算已領出（預留）{at,items:[{name,unit,qty}]}，管理員發佈、所有人讀 */
+var SB_RESERVED_KEY='midas_live_reserved';
+var SB_CANCELLED_KEY='midas_live_cancelled_drafts'; /* 管理員取消嘅登記 [{ownerEmail,ownerId,draftId,key,at,by}]，存共用行 data.cancelledDrafts，主播開頁時自動刪 */ /* 未結算已領出（預留）{at,items:[{name,unit,qty}]}，管理員發佈、所有人讀 */
 function sbIsAdmin(email){return SB_ADMINS.indexOf(String(email||'').toLowerCase())>=0;}
+function cancelledDrafts(){var a=null;try{a=JSON.parse(localStorage.getItem(SB_CANCELLED_KEY)||'[]');}catch(e){}return Array.isArray(a)?a:[];}
+function draftCancelKey(dr){dr=dr||{};return [dr.date||'',dr.time||'',dr.title||'',(dr.hosts||[]).join(',')].join('|');}
+function isDraftCancelled(ownerEmail,ownerId,dr){
+  if(!dr)return false;
+  var em=String(ownerEmail||'').toLowerCase(),oid=String(ownerId||'');
+  return cancelledDrafts().some(function(c){
+    var ownerOk=(c.ownerEmail&&em&&String(c.ownerEmail).toLowerCase()===em)
+      ||(c.ownerId&&oid&&(String(c.ownerId)===oid||oid.indexOf(String(c.ownerId))===0));
+    if(!ownerOk)return false;
+    if(c.draftId&&dr.id)return String(c.draftId)===String(dr.id);
+    return !!c.key&&c.key===draftCancelKey(dr);
+  });
+}
 function sbSession(){
   try{var a=JSON.parse(localStorage.getItem(SB_AUTH_KEY)||'null');
     return (a&&a.access_token&&a.user&&a.user.id)?a:null;}catch(e){return null;}
@@ -514,6 +530,7 @@ function sbWipeLocal(){
   localStorage.removeItem(SB_CATALOG_KEY);
   localStorage.removeItem(SB_HOLD_KEY);
   localStorage.removeItem(SB_RESERVED_KEY);
+  localStorage.removeItem(SB_CANCELLED_KEY);
 }
 function sbAfterLogin(a){
   var owner=localStorage.getItem(SB_OWNER_KEY)||'';
@@ -647,6 +664,7 @@ function sbPullShopStock(){
     if(Array.isArray(cloud.holdings))localStorage.setItem(SB_HOLD_KEY,JSON.stringify(cloud.holdings));
     if(Array.isArray(cloud.reserved))localStorage.setItem(SB_RESERVED_KEY,
       JSON.stringify({at:cloud.reservedAt||'',items:cloud.reserved}));
+    if(Array.isArray(cloud.cancelledDrafts))localStorage.setItem(SB_CANCELLED_KEY,JSON.stringify(cloud.cancelledDrafts));
     if(sbIsAdmin(SB_AUTH.user.email)){
       var localTs=localStorage.getItem(SB_SHOP_TS_KEY)||'';
       if(cloud.savedAt&&cloud.savedAt>localTs){
@@ -688,7 +706,8 @@ function sbPull(){
           if(!dr)return;
           var meaningful=(dr.title||'').trim()||(dr.hosts&&dr.hosts.length)||(dr.goods&&dr.goods.length)||num(dr.revenue);
           if(!meaningful)return; /* 空白預設單唔顯示 */
-          adrafts.push({ownerEmail:d.email||d.ownerEmail||'',ownerId:String(r.id||'').slice(0,8),
+          if(isDraftCancelled(d.email||d.ownerEmail||'',String(r.id||''),dr))return; /* 管理員已取消，唔顯示唔計預留 */
+          adrafts.push({ownerEmail:d.email||d.ownerEmail||'',ownerId:String(r.id||'').slice(0,8),ownerIdFull:String(r.id||''),
             rowSavedAt:d.savedAt||'',draft:dr});
         });
       });
@@ -782,7 +801,7 @@ function sbPushShopStock(changed){
       var rsvAt=(JSON.stringify(rsv)===JSON.stringify(rsvPrev.items)&&rsvPrev.at)
         ?rsvPrev.at:new Date().toISOString();
       localStorage.setItem(SB_RESERVED_KEY,JSON.stringify({at:rsvAt,items:rsv}));
-      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[],holdings:holds,reserved:rsv,reservedAt:rsvAt,carryProcessed:Array.isArray(meta.carryProcessed)?meta.carryProcessed:[]};
+      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[],holdings:holds,reserved:rsv,reservedAt:rsvAt,cancelledDrafts:cancelledDrafts(),carryProcessed:Array.isArray(meta.carryProcessed)?meta.carryProcessed:[]};
       var seq=++sbShopSeq;
       fetch(SB_URL+'/rest/v1/midas_data',{method:'POST',
         headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_AUTH.access_token,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
@@ -1514,9 +1533,9 @@ function computeReserved(){
     });
   }
   var ad=[];try{ad=JSON.parse(localStorage.getItem(SB_ADMIN_DRAFTS_KEY)||'[]');}catch(e){}
-  (Array.isArray(ad)?ad:[]).forEach(function(x){addGoods((x.draft||{}).goods);});
+  (Array.isArray(ad)?ad:[]).forEach(function(x){if(!isDraftCancelled(x.ownerEmail,x.ownerIdFull||x.ownerId,x.draft))addGoods((x.draft||{}).goods);});
   var own=(typeof SP!=='undefined'&&Array.isArray(SP))?SP:(lsGet(K.drafts,[])||[]);
-  own.forEach(function(d){addGoods(d.goods);});
+  own.forEach(function(d){if(!(SB_AUTH&&isDraftCancelled(SB_AUTH.user.email,SB_AUTH.user.id,d)))addGoods(d.goods);});
   /* 已結算但管理員未確認扣減嘅場次：全庫未扣，照計已領出，唔好變返有貨 */
   try{pendingDeductions().forEach(function(sess){
     sessDeductLines(sess).forEach(function(l){
@@ -2436,6 +2455,46 @@ function abandon(){
   S.goods.forEach(function(g){if(g.src==='carry')returnCarryToStock(g);});
   dropSession();show('open');
 }
+/* 主播自己取消登記：刪草稿、退返帶入存貨、即時同步，管理員嗰邊唔會再見到 */
+function cancelRegistration(){
+  var label=(S.title||'未命名場次')+(S.hosts.length?'（'+S.hosts.join('、')+'）':'');
+  if(!confirm('取消「'+label+'」呢場登記？\n登記會刪走，帶入嘅存貨會退返庫存，領咗嘅貨會釋放返出嚟。'))return;
+  S.goods.forEach(function(g){if(g.src==='carry')returnCarryToStock(g);});
+  dropSession();show('open');
+  if(typeof sbPush==='function')sbPush();
+  showToast('已取消登記 ✓');
+}
+/* 管理員取消咗自己嘅登記：開頁時檢查，刪走草稿、退返帶入存貨、同步返雲端 */
+function applyCancelledDrafts(){
+  if(!SB_AUTH||!cancelledDrafts().length)return;
+  var mine=SP.filter(function(d){return isDraftCancelled(SB_AUTH.user.email,SB_AUTH.user.id,d);});
+  if(!mine.length)return;
+  mine.forEach(function(d){(d.goods||[]).forEach(function(g){if(g.src==='carry')returnCarryToStock(g);});});
+  SP=SP.filter(function(d){return mine.indexOf(d)<0;});
+  if(!SP.length)SP.push(newDraft());
+  S=SP[0];saveDraft();
+  if(typeof sbPush==='function')sbPush();
+  setTimeout(function(){showToast('管理員已取消你嘅登記（'+mine.length+' 場）');},600);
+}
+/* 管理員取消主播登記：寫入共用行 cancelledDrafts，主播下次開系統自動刪；管理員即刻唔顯示、預留即刻釋放 */
+function adminCancelDraft(idx){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  var list=[];try{list=JSON.parse(localStorage.getItem(SB_ADMIN_DRAFTS_KEY)||'[]');}catch(e){}
+  var x=list[idx];if(!x)return;
+  var dr=x.draft||{};
+  var label=((dr.hosts&&dr.hosts.length)?dr.hosts.join('、'):'未指定主播')+'「'+(dr.title||'未命名場次')+'」'
+    +(dr.date?' '+dr.date+(dr.time?' '+dr.time:''):'');
+  if(!confirm('取消 '+label+' 呢場登記？\n主播下次開系統會自動刪走，領咗嘅貨即刻釋放。'))return;
+  var cancels=cancelledDrafts();
+  cancels.push({ownerEmail:x.ownerEmail||'',ownerId:x.ownerIdFull||x.ownerId||'',
+    draftId:dr.id||'',key:draftCancelKey(dr),at:new Date().toISOString(),by:SB_AUTH.user.email});
+  localStorage.setItem(SB_CANCELLED_KEY,JSON.stringify(cancels));
+  list.splice(idx,1);
+  localStorage.setItem(SB_ADMIN_DRAFTS_KEY,JSON.stringify(list));
+  sbPushShopStock(true); /* 同步取消清單 + 重計已領出預留 */
+  renderAdminDrafts();
+  showToast('已取消登記 ✓');
+}
 
 
 /* ============ 統計（週／月） ============ */
@@ -2530,8 +2589,8 @@ function renderAdminDrafts(){
   var list=[];try{list=JSON.parse(localStorage.getItem(SB_ADMIN_DRAFTS_KEY)||'[]');}catch(e){}
   $('#adminDraftCount').textContent=list.length+' 場';
   if(!list.length){$('#adminDraftTbl').innerHTML='<tr><td class="empty">暫時冇直播主登記未結算場次</td></tr>';return;}
-  var h='<tr><th>主播 / 場次</th><th class="n">領貨</th><th class="n">領貨成本</th><th class="n">最後更新</th></tr>';
-  list.forEach(function(x){
+  var h='<tr><th>主播 / 場次</th><th class="n">領貨</th><th class="n">領貨成本</th><th class="n">最後更新</th><th class="n"></th></tr>';
+  list.forEach(function(x,idx){
     var dr=x.draft||{},goods=Array.isArray(dr.goods)?dr.goods:[];
     var cost=0,pcs=0;goods.forEach(function(g){cost+=num(g.cost)*num(g.qty);pcs+=num(g.qty);});
     var upd=dr.updatedAt||x.rowSavedAt||'';
@@ -2541,7 +2600,8 @@ function renderAdminDrafts(){
       +'<div class="mini">'+esc(x.ownerEmail||('戶口 '+x.ownerId))+'</div></td>'
       +'<td class="n">'+goods.length+' 款<div class="mini">'+pcs+' 件</div></td>'
       +'<td class="n">'+money(cost)+'</td>'
-      +'<td class="n mini">'+esc(updTxt)+'</td></tr>';
+      +'<td class="n mini">'+esc(updTxt)+'</td>'
+      +'<td class="n"><button class="btn sm ghost" onclick="adminCancelDraft('+idx+')">取消登記</button></td></tr>';
   });
   $('#adminDraftTbl').innerHTML=h;
 }
@@ -2947,6 +3007,7 @@ function init(){
   $('#gPick').onchange=function(){pickLib(this.value);};
   fillUnits();
   refreshFillUnit();
+  applyCancelledDrafts();
   renderAll();
   show('open');
 }
