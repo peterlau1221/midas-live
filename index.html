@@ -504,6 +504,22 @@ function hostRoster(){
   if(raw===null)return DEFAULT_HOST_ROSTER.slice(); /* 共用行未有就用預設 */
   try{return cleanRoster(JSON.parse(raw));}catch(e){return DEFAULT_HOST_ROSTER.slice();}
 }
+/* 主播名大小寫正規化：同名單唔分大小寫配對到就用名單寫法（ling→Ling），
+   顯示/統計/持有分組一律經呢度，舊記錄唔使改原始數據都唔會分開兩個人 */
+function canonHost(n){
+  n=String(n||'').trim();if(!n||n==='公司')return n;
+  var k=n.toLowerCase(),r=hostRoster();
+  for(var i=0;i<r.length;i++)if(String(r[i]).trim().toLowerCase()===k)return r[i];
+  return n;
+}
+function canonHosts(list){
+  var seen={},out=[];
+  (Array.isArray(list)?list:[]).forEach(function(h){
+    var n=canonHost(h);if(!n)return;
+    var k=n.toLowerCase();if(seen[k])return;seen[k]=1;out.push(n);
+  });
+  return out;
+}
 function saveHostRoster(list){
   if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
   localStorage.setItem(SB_ROSTER_KEY,JSON.stringify(cleanRoster(list)));
@@ -528,15 +544,17 @@ function sessionOverrides(){var a=null;try{a=JSON.parse(localStorage.getItem(SB_
    perHost 按修正後人數重計（原本冇填主播嗰陣 perHost 存咗 0） */
 function effectiveSessions(list){
   var ovs=sessionOverrides();
-  if(!ovs.length)return list;
   var map={};ovs.forEach(function(o){if(o&&o.key)map[o.key]=o;});
   return (list||[]).map(function(sess){
-    var o=map[sbSessKey(sess)];if(!o)return sess;
+    var o=map[sbSessKey(sess)];
+    var hosts=canonHosts(o&&Array.isArray(o.hosts)?o.hosts:sess.hosts);
+    var changed=!!o||JSON.stringify(hosts)!==JSON.stringify(sess.hosts||[]);
+    if(!changed)return sess;
     var c=JSON.parse(JSON.stringify(sess));
     c._rawKey=sbSessKey(sess); /* hosts 改咗 key 都唔變，扣減 applied/carryProcessed 用返原始 key */
-    if(Array.isArray(o.hosts))c.hosts=o.hosts.slice();
-    if(o.title)c.title=o.title;
-    c._override=true;
+    c.hosts=hosts;
+    if(o&&o.title)c.title=o.title;
+    if(o)c._override=true;
     if(c.totals&&c.hosts&&c.hosts.length)c.totals.perHost=num(c.totals.pool)/c.hosts.length;
     return c;
   });
@@ -1146,7 +1164,7 @@ function renderOpen(){
 /* 已知直播主名單：儲存名單 + 記錄/草稿/庫存入面出現過嘅名 */
 function knownHosts(){
   var seen={},out=[];
-  function add(n){n=String(n||'').trim();if(n&&n!=='公司'&&!seen[n]){seen[n]=1;out.push(n);}}
+  function add(n){n=canonHost(n);var k=n.toLowerCase();if(n&&n!=='公司'&&!seen[k]){seen[k]=1;out.push(n);}}
   hostRoster().forEach(add);
   (lsGet(K.hosts,[])||[]).forEach(add);
   (lsGet(K.sessions,[])||[]).forEach(function(r){(r.hosts||[]).forEach(add);add(r.moderator);});
@@ -1163,8 +1181,8 @@ function refreshHostList(){
 function rememberHosts(names){
   var list=lsGet(K.hosts,[])||[],changed=false;
   (names||[]).forEach(function(n){
-    n=String(n||'').trim();
-    if(n&&n!=='公司'&&list.indexOf(n)<0){list.push(n);changed=true;}
+    n=canonHost(n);
+    if(n&&n!=='公司'&&!list.some(function(x){return normName(x)===normName(n);})){list.push(n);changed=true;}
   });
   if(changed)lsSet(K.hosts,list);
   refreshHostList();
@@ -1198,8 +1216,8 @@ function addHost(){
   if(!v)return;
   var added=[];
   v.split(/[、,，\/\s]+/).forEach(function(n){
-    n=n.trim();
-    if(n&&S.hosts.indexOf(n)<0){S.hosts.push(n);added.push(n);}
+    n=canonHost(n); /* 打 ling 自動變 Ling，唔會同名單分開 */
+    if(n&&!S.hosts.some(function(h){return normName(h)===normName(n);})){S.hosts.push(n);added.push(n);}
   });
   rememberHosts(added);
   $('#hName').value='';
@@ -1653,7 +1671,7 @@ function sbMaybePublishReserved(){
 function cleanHosts(hosts){
   var out=[],seen={};
   (Array.isArray(hosts)?hosts:[]).forEach(function(h){
-    var n=String(h||'').trim();if(!n)return;
+    var n=canonHost(h);if(!n)return;
     var k=normName(n);if(seen[k])return;seen[k]=1;out.push(n);
   });
   return out;
@@ -1769,7 +1787,7 @@ function saveStockAdjustments(a){
 }
 function adjMatchesEntry(adj,x){
   if(adj.entryId)return !!x.id&&adj.entryId===x.id;
-  if((adj.owner||'公司')!==(x.owner||'公司'))return false;
+  if(String(adj.owner||'公司').trim().toLowerCase()!==String(x.owner||'公司').trim().toLowerCase())return false;
   if(String(adj.name||'').trim()!==String(x.name||'').trim())return false;
   if(adj.from&&String(adj.from)!==String(x.from||''))return false;
   if(adj.unit&&(x.unit||'件')!==adj.unit)return false;
@@ -1799,6 +1817,7 @@ function stockList(){
   var raw=rawStockList(),map=adjDeltaMap(raw);
   return raw.map(function(x,i){
     var c=JSON.parse(JSON.stringify(x));
+    c.owner=canonHost(c.owner||'公司'); /* 持有分組/顯示用名單寫法，原始記錄唔郁 */
     c._rawQty=num(x.qty);
     c._adjDelta=num(map[x.id||('idx'+i)]);
     c.qty=Math.round((num(x.qty)+c._adjDelta)*100000000)/100000000;
@@ -1858,7 +1877,7 @@ function allHoldings(){
     if(ownKeys[k])return;
     var qty=Math.round((num(h.qty)-num(used[h.entryId]))*100000000)/100000000;
     if(qty<=0.0001)return;
-    extra.push({id:'snap:'+(h.entryId||uid()),entryId:h.entryId||'',owner:h.owner||'公司',
+    extra.push({id:'snap:'+(h.entryId||uid()),entryId:h.entryId||'',owner:canonHost(h.owner||'公司'),
       name:h.name,qty:qty,unit:h.unit||'件',sub:h.sub||'',per:num(h.per)||1,
       cost:num(h.cost),from:h.from||'',_snapshot:true});
   });
@@ -2044,7 +2063,7 @@ function adjustHolding(id){
   d.style.cssText='position:fixed;inset:0;z-index:9998;background:rgba(20,26,46,.72);display:flex;align-items:center;justify-content:center;padding:20px';
   d.innerHTML='<div style="background:#fff;border-radius:16px;padding:24px;max-width:380px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.4)">'
     +'<h2 style="margin:0 0 8px;font-size:19px">調整存貨數量</h2>'
-    +'<p style="margin:0 0 4px;font-size:15px;font-weight:700">'+esc(it.owner||'公司')+' · '+esc(it.name)+'</p>'
+    +'<p style="margin:0 0 4px;font-size:15px;font-weight:700">'+esc(canonHost(it.owner||'公司'))+' · '+esc(it.name)+'</p>'
     +'<p style="margin:0 0 16px;color:#666;font-size:14px">而家有效數量：'+fmtQty(it.qty)+' '+esc(unit)
     +(it._adjDelta?'（原始 '+fmtQty(it._rawQty)+'，已調整 '+(it._adjDelta>0?'+':'')+fmtQty(it._adjDelta)+'）':'')+'</p>'
     +'<label style="font-size:13px;color:#555">調整後正確數量（'+esc(unit)+'）</label>'
@@ -2409,7 +2428,7 @@ function printAllStock(){
       +'<table><tr><th>主播／場次</th><th>貨品</th><th '+R+'>領出數量</th><th '+R+'>成本</th></tr>'
       +pendingRows.map(function(r){
         var d=r.d,g=r.g;
-        var who=(d.hosts&&d.hosts.length)?d.hosts.join('、'):'未指定主播';
+        var who=(d.hosts&&d.hosts.length)?canonHosts(d.hosts).join('、'):'未指定主播';
         return '<tr><td>'+esc(who)+'（'+esc(d.date||'')+' '+esc(d.title||'未命名場次')+'）</td>'
           +'<td>'+esc(g.name)+'</td><td '+R+'>'+fmtQty(g.qty)+' '+esc(g.unit||'件')
           +'</td><td '+R+'>'+money(num(g.qty)*num(g.cost))+'</td></tr>';
@@ -2610,7 +2629,7 @@ function renderStk(){
     html+='<div class="tblwrap"><table><tr><th>主播／貨品</th><th class="n">調整</th><th>備註／時間</th><th></th></tr>'
       +adjs.slice().reverse().map(function(adj){
         var alive=rawAll.some(function(x){return adjMatchesEntry(adj,x);});
-        return '<tr><td><b>'+esc(adj.owner||'公司')+'</b> · '+esc(adj.name)
+        return '<tr><td><b>'+esc(canonHost(adj.owner||'公司'))+'</b> · '+esc(adj.name)
           +(alive?'':'<div class="mini">已失效（存貨已帶入／移除）</div>')+'</td>'
           +'<td class="n">'+(num(adj.deltaQty)>0?'+':'')+fmtQty(adj.deltaQty)+' '+esc(adj.unit||'件')+'</td>'
           +'<td class="mini">'+esc(adj.note||'—')+'<br>'+esc(String(adj.at||'').slice(0,16).replace('T',' '))+'</td>'
@@ -2626,7 +2645,7 @@ function renderStk(){
     html+='<div class="tblwrap"><table><tr><th>主播／場次</th><th>貨品</th><th class="n">領出數量</th><th class="n">成本</th></tr>'
       +pendingRows.map(function(r){
         var d=r.d,g=r.g;
-        var who=(d.hosts&&d.hosts.length)?d.hosts.join('、'):'未指定主播';
+        var who=(d.hosts&&d.hosts.length)?canonHosts(d.hosts).join('、'):'未指定主播';
         return '<tr><td><b>'+esc(who)+'</b><div class="mini">'+esc(d.date||'')+' '+esc(d.title||'未命名場次')+'</div></td>'
           +'<td>'+esc(g.name)+'</td>'
           +'<td class="n">'+fmtQty(g.qty)+' '+esc(g.unit||'件')+'</td>'
@@ -2898,6 +2917,7 @@ function renderStats(){
     var hs=(Array.isArray(x.hosts)?x.hosts:[]).filter(function(h){return h&&String(h).trim();});
     if(!hs.length)hs=['（未指定）'];
     hs.forEach(function(h){
+      h=canonHost(h); /* ling+Ling 合併做一個人 */
       if(!hosts[h])hosts[h]={n:0,rev:0,inc:0};
       hosts[h].n++;hosts[h].rev+=num(t.rev)/hs.length;hosts[h].inc+=num(t.perHost);
     });
@@ -3020,7 +3040,7 @@ function renderAdminDrafts(){
     var upd=dr.updatedAt||x.rowSavedAt||'';
     var updTxt=upd?upd.slice(5,10)+' '+upd.slice(11,16):'—';
     var open=!!ADMIN_DRAFT_OPEN[idx];
-    h+='<tr><td><b>'+esc((dr.hosts&&dr.hosts.length)?dr.hosts.join('、'):'未指定主播')+'</b>'
+    h+='<tr><td><b>'+esc((dr.hosts&&dr.hosts.length)?canonHosts(dr.hosts).join('、'):'未指定主播')+'</b>'
       +'<div class="mini">'+esc(dr.date||'')+(dr.time?' '+esc(dr.time):'')+' · '+esc(dr.title||'（未命名場次）')+'</div>'
       +'<div class="mini">'+esc(x.ownerEmail||('戶口 '+x.ownerId))+'</div></td>'
       +'<td class="n">'+goods.length+' 款<div class="mini">'+fmtQty(pcs)+' 件</div></td>'
