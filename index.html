@@ -496,6 +496,7 @@ function effectiveSessions(list){
   return (list||[]).map(function(sess){
     var o=map[sbSessKey(sess)];if(!o)return sess;
     var c=JSON.parse(JSON.stringify(sess));
+    c._rawKey=sbSessKey(sess); /* hosts 改咗 key 都唔變，扣減 applied/carryProcessed 用返原始 key */
     if(Array.isArray(o.hosts))c.hosts=o.hosts.slice();
     if(o.title)c.title=o.title;
     c._override=true;
@@ -1501,7 +1502,7 @@ function ownTakenQty(name,shop){
   var total=0;
   var drafts=(typeof SP!=='undefined'&&Array.isArray(SP))?SP:(lsGet(K.drafts,[])||[]);
   drafts.forEach(function(d){(d.goods||[]).forEach(function(g){
-    if(g.src==='carry'||g.fromSnapshot)return;
+    if(isExplicitCarry(g))return;
     if(String(g.name||'').trim()!==String(name).trim())return;
     var q=qtyInShopUnit(g.qty,g.unit||'件',g.sub,g.per,shop);
     if(q!==null)total+=q;
@@ -1545,7 +1546,7 @@ function computeReserved(){
   var map={};
   function addGoods(goods){
     (goods||[]).forEach(function(g){
-      if(!g||g.src==='carry'||g.fromSnapshot||num(g.qty)<=0)return;
+      if(!g||isExplicitCarry(g)||num(g.qty)<=0)return;
       var name=String(g.name||'').trim();if(!name)return;
       var shop=shopByName[name],unit=g.unit||'件',qty=num(g.qty);
       if(shop){var q=qtyInShopUnit(g.qty,unit,g.sub,g.per,shop);
@@ -1729,24 +1730,164 @@ function allHoldings(){
   });
   return own.concat(extra);
 }
+
+/* ===== 帶入存貨偵測 =====
+   正常帶入有 src='carry'/fromSnapshot 標記；但主播人手入數（例：達 15/12 入 0.91 盒 M6原盒，
+   持有係 0.916 盒 M6，名差「原盒」、數量差 0.006）會冇標記，之前被當新貨重複扣全庫、
+   持有又冇扣走。呢度用持有快照/原始庫存配對偵測：owner 係本場主播、名相符（容許差原盒/原箱後綴）、
+   單位/成本相符、數量同持有相差 ≤0.021 先算帶入，避免誤判新貨。 */
+function sessRawKey(s){return (s&&s._rawKey)||sbSessKey(s||{});}
+function carryBaseName(n){
+  return normName(n).replace(/\s+/g,'')
+    .replace(/（存貨）|\(存貨\)|（在播庫存[^）]*）/g,'');
+}
+function carryNamesMatch(a,b){
+  a=carryBaseName(a);b=carryBaseName(b);
+  if(!a||!b)return false;
+  if(a===b)return true;
+  return ['原盒','原箱','原包'].some(function(suf){return a===b+suf||b===a+suf;});
+}
+function isExplicitCarry(g){
+  return !!g&&(g.src==='carry'||!!g.fromSnapshot||/存貨/.test(String(g.name||'')));
+}
+/* 可配對嘅持有池：原始庫存（用 raw qty 配對，調整扣晒之後都認得返；effQty 計調整金額）
+   + 已發佈快照（本機冇原始 entry 嗰啲） */
+function carryHoldingsPool(){
+  var pool=[],seen={};
+  stockList().forEach(function(x){
+    var h={entryId:x.id||'',owner:x.owner||'公司',name:x.name,
+      qty:Math.max(num(x._rawQty),num(x.qty)),effQty:num(x.qty),
+      unit:x.unit||'件',cost:num(x.cost),from:x.from||''};
+    pool.push(h);
+    if(h.entryId)seen[h.entryId]=1;
+    seen[normName(h.owner)+'|'+carryBaseName(h.name)+'|'+String(h.from||'')]=1;
+  });
+  var snap=[];try{snap=JSON.parse(localStorage.getItem(SB_HOLD_KEY)||'[]');}catch(e){}
+  (Array.isArray(snap)?snap:[]).forEach(function(x){
+    if(x.entryId&&seen[x.entryId])return;
+    var k=normName(x.owner||'公司')+'|'+carryBaseName(x.name)+'|'+String(x.from||'');
+    if(seen[k])return;seen[k]=1;
+    pool.push({entryId:x.entryId||'',owner:x.owner||'公司',name:x.name,
+      qty:num(x.qty),effQty:num(x.qty),unit:x.unit||'件',cost:num(x.cost),from:x.from||''});
+  });
+  return pool;
+}
+function carryHoldingFor(g,hosts,pool,usedQty){
+  var best=null,bestScore=-1;
+  pool.forEach(function(h){
+    if(g.carryEntryId&&h.entryId&&String(g.carryEntryId)===String(h.entryId)){
+      if(100>bestScore){best=h;bestScore=100;}return;
+    }
+    if(!carryNamesMatch(g.name,h.name))return;
+    var ownerOk=hosts.some(function(n){return normName(n)===normName(h.owner);})
+      ||(g.from&&normName(g.from)===normName(h.owner));
+    if(!ownerOk)return;
+    if((g.unit||'件')!==(h.unit||'件'))return;
+    if(num(g.cost)>0&&num(h.cost)>0&&Math.abs(num(g.cost)-num(h.cost))>0.01)return;
+    var remain=num(h.qty)-num(usedQty[h.entryId||(normName(h.owner)+'|'+carryBaseName(h.name))]);
+    if(remain<=0.0001)return;
+    var score=10-Math.abs(num(g.qty)-remain);
+    if(score>bestScore){best=h;bestScore=score;}
+  });
+  return best;
+}
+/* 回傳同 goods 平行嘅陣列：{carry,holding}。explicit 優先，之後先用數量接近持有嘅啟發式配對，
+   每份持有只分配一次；已入調整記錄（carryKey/舊 note）嘅亦認返係帶入，扣減唔會重複。 */
+function detectCarryGoods(sess){
+  var goods=(sess&&sess.goods)||[];
+  var eff=effectiveSessions([sess||{}])[0]||{};
+  var hosts=(eff.hosts||[]).filter(function(n){return String(n||'').trim();});
+  var pool=carryHoldingsPool(),usedQty={},out=goods.map(function(){return {carry:false,holding:null};});
+  function alloc(i,h){
+    out[i]={carry:true,holding:h||null};
+    if(h){
+      var k=h.entryId||(normName(h.owner)+'|'+carryBaseName(h.name));
+      usedQty[k]=num(usedQty[k])+Math.min(num(goods[i].qty),num(h.qty));
+    }
+  }
+  var rawKey=sessRawKey(sess),adjs=stockAdjustments();
+  goods.forEach(function(g,i){
+    if(num(g.qty)<=0)return;
+    var key=rawKey+'|'+(g.gid||g.name);
+    var adjHit=adjs.some(function(a){
+      if(a.carryKey)return a.carryKey===key;
+      return String(a.note||'').indexOf('自動：主播已帶入結算（'+(sess.date||'')+'）')===0
+        &&carryNamesMatch(a.name,g.name)
+        &&(hosts.some(function(n){return normName(n)===normName(a.owner);})||normName(a.owner)===normName(g.from||''))
+        &&Math.abs(Math.abs(num(a.deltaQty))-num(g.qty))<=0.021;
+    });
+    if(adjHit||isExplicitCarry(g))alloc(i,carryHoldingFor(g,hosts,pool,usedQty));
+  });
+  /* 啟發式：冇標記但數量同某主播持有幾乎一樣（容許入數四捨五入差 ≤0.021） */
+  pool.forEach(function(h){
+    if(!hosts.some(function(n){return normName(n)===normName(h.owner);} ))return;
+    var hk=h.entryId||(normName(h.owner)+'|'+carryBaseName(h.name));
+    var remain=num(h.qty)-num(usedQty[hk]);
+    if(remain<=0.0001)return;
+    var bestI=-1,bestDiff=1e9;
+    goods.forEach(function(g,i){
+      if(out[i].carry||num(g.qty)<=0)return;
+      if(!carryNamesMatch(g.name,h.name))return;
+      if((g.unit||'件')!==(h.unit||'件'))return;
+      if(num(g.cost)>0&&num(h.cost)>0&&Math.abs(num(g.cost)-num(h.cost))>0.01)return;
+      var diff=Math.abs(num(g.qty)-remain);
+      if(num(g.qty)<=remain+0.011&&diff<=0.021&&diff<bestDiff){bestDiff=diff;bestI=i;}
+    });
+    if(bestI>=0)alloc(bestI,h);
+  });
+  return out;
+}
 /* 管理員：主播結算咗帶入嘅快照存貨，自動調整扣返原 entry（每場每件只扣一次） */
 function processCarrySettlements(){
   if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
   var meta=shopMeta();
   if(!Array.isArray(meta.carryProcessed))meta.carryProcessed=[];
   var done={};meta.carryProcessed.forEach(function(k){done[k]=1;});
-  var adjs=stockAdjustments(),changed=false;
+  var adjs=stockAdjustments(),changed=false,spent={};
   lsGet(K.sessions,[]).forEach(function(sess){
-    var skey=sbSessKey(sess);
-    (sess.goods||[]).forEach(function(g){
-      if(!g.fromSnapshot||!g.carryEntryId||num(g.qty)<=0)return;
+    var skey=sessRawKey(sess);
+    var detected=detectCarryGoods(sess);
+    var effHosts=(effectiveSessions([sess])[0].hosts||[]);
+    (sess.goods||[]).forEach(function(g,i){
+      if(!detected[i].carry||num(g.qty)<=0)return;
       var key=skey+'|'+(g.gid||g.name);
-      if(done[key])return;
-      done[key]=1;meta.carryProcessed.push(key);changed=true;
-      var snapKey=String(g.carryEntryId).indexOf('snapkey:')===0;
-      adjs.push({id:uid(),entryId:snapKey?'':g.carryEntryId,owner:g.from||'公司',name:g.name,
-        deltaQty:-num(g.qty),unit:g.unit||'件',from:snapKey?(g.carryFrom||''):'',
-        note:'自動：主播已帶入結算（'+(sess.date||'')+'）',
+      var h=detected[i].holding;
+      /* 已有調整先算真係處理咗；carryProcessed 有 key 但冇調整（之前配對失敗）要補做，唔好跳過 */
+      var adjHit=adjs.some(function(a){
+        if(a.carryKey)return a.carryKey===key;
+        return String(a.note||'').indexOf('自動：主播已帶入結算（'+(sess.date||'')+'）')===0
+          &&carryNamesMatch(a.name,g.name)
+          &&((h&&normName(a.owner)===normName(h.owner))
+            ||effHosts.some(function(n){return normName(n)===normName(a.owner);})
+            ||normName(a.owner)===normName(g.from||''))
+          &&Math.abs(Math.abs(num(a.deltaQty))-num(g.qty))<=0.021;
+      });
+      if(adjHit){
+        if(!done[key]){done[key]=1;meta.carryProcessed.push(key);changed=true;}
+        return;
+      }
+      if(!h){
+        /* 冇配對到持有 entry：由 snapkey / g.from / 主播名砌返 owner+name+from 做 fallback 調整 */
+        var owner=g.from||effHosts[0]||'公司',hname=String(g.name||'').replace(/（存貨）|\(存貨\)/g,'').trim(),hfrom=g.carryFrom||'';
+        if(String(g.carryEntryId||'').indexOf('snapkey:')===0){
+          var parts=String(g.carryEntryId).slice(8).split('|');
+          if(parts[0])owner=parts[0];if(parts[1])hname=parts[1];if(parts[2])hfrom=parts[2];
+        }
+        h={entryId:'',owner:owner,name:hname,qty:num(g.qty),effQty:num(g.qty),unit:g.unit||'件',cost:num(g.cost),from:hfrom};
+      }
+      var hk=h.entryId||(normName(h.owner)+'|'+carryBaseName(h.name)+'|'+String(h.from||''));
+      var effQty=Math.round((num(h.effQty)-num(spent[hk]))*100000000)/100000000;
+      if(!done[key]){done[key]=1;meta.carryProcessed.push(key);}
+      changed=true;
+      if(effQty<=0.0001)return; /* 持有已扣晒，唔再加調整 */
+      /* 入數四捨五入差 ≤0.011（例 0.91 vs 持有 0.916）就扣晒成份，唔留 0.006 尾數 */
+      var delta=(Math.abs(effQty-num(g.qty))<=0.011)?effQty:Math.min(num(g.qty),effQty);
+      delta=Math.round(delta*100000000)/100000000;
+      spent[hk]=num(spent[hk])+delta;
+      var snapKey=String(h.entryId||'').indexOf('snapkey:')===0;
+      adjs.push({id:uid(),entryId:snapKey?'':(h.entryId||''),owner:h.owner||'公司',name:h.name,
+        deltaQty:-delta,unit:h.unit||g.unit||'件',from:(h.entryId&&!snapKey)?'':(h.from||g.carryFrom||''),
+        note:'自動：主播已帶入結算（'+(sess.date||'')+'）',carryKey:key,
         at:new Date().toISOString(),by:SB_AUTH.user.email});
     });
   });
@@ -1918,11 +2059,11 @@ function shopMeta(){
 function saveShopMeta(m){localStorage.setItem(SB_SHOP_META_KEY,JSON.stringify(m));sbPushShopStock(true);}
 /* returns 已喺入數時用 toBig() 換算做大單位（同 goods.qty 同一單位），所以直接相減 */
 function sessDeductLines(s){
-  var lines=[];
-  (s.goods||[]).forEach(function(g){
+  var lines=[],detected=detectCarryGoods(s);
+  (s.goods||[]).forEach(function(g,i){
     var taken=num(g.qty); if(taken<=0)return;
     var ret=(s.after==='return')?Math.min(num((s.returns||{})[g.gid]),taken):0;
-    var carry=g.src==='carry';
+    var carry=!!(detected[i]&&detected[i].carry); /* 帶入存貨原本領出時已扣全庫，唔再扣 */
     lines.push({name:String(g.name||'').trim(),unit:g.unit||'件',cost:num(g.cost),
       taken:taken,ret:ret,carry:carry,from:g.from||'',
       net:carry?0:Math.round((taken-ret)*100000000)/100000000});
@@ -1933,9 +2074,9 @@ function pendingDeductions(){
   var m=shopMeta();
   if(!m.baselineAt)return [];
   var applied={};m.applied.forEach(function(k){applied[k]=1;});
-  return lsGet(K.sessions,[]).filter(function(s){
-    return s.savedAt&&s.savedAt>m.baselineAt&&!applied[sbSessKey(s)];
-  }).sort(function(a,b){return String(a.savedAt).localeCompare(String(b.savedAt));});
+  return effectiveSessions(lsGet(K.sessions,[]).filter(function(s){
+    return s.savedAt&&s.savedAt>m.baselineAt&&!applied[sessRawKey(s)];
+  })).sort(function(a,b){return String(a.savedAt).localeCompare(String(b.savedAt));});
 }
 function enableAutoDeduct(){
   if(!confirm('由而家開始自動扣減？\n\n之前已結算嘅場次唔會扣（假設你入嘅鋪頭庫存已經反映現況）；之後結算嘅場次會喺呢度列出，等你確認先扣減。'))return;
@@ -1958,7 +2099,7 @@ function applyDeduction(s,skip){
       if(ex.qty<0)warn.push(l.name+' 扣完變 '+fmtQty(ex.qty)+' '+l.unit+'（庫存不足）');
     });
   }
-  var m=shopMeta(),key=sbSessKey(s);
+  var m=shopMeta(),key=sessRawKey(s);
   if(m.applied.indexOf(key)<0)m.applied.push(key);
   m.lastAt=new Date().toISOString();
   m.lastInfo=(skip?'略過 ':'已扣減 ')+(s.date||'')+' '+((s.hosts||[]).join('、')||'未指定主播');
@@ -1967,7 +2108,7 @@ function applyDeduction(s,skip){
 }
 function findPending(key){
   var found=null;
-  pendingDeductions().forEach(function(s){if(sbSessKey(s)===key)found=s;});
+  pendingDeductions().forEach(function(s){if(sessRawKey(s)===key)found=s;});
   return found;
 }
 function confirmDeduct(key,skip){
@@ -2010,7 +2151,7 @@ function deductCardHtml(shop){
   else{
     html+='<button class="btn full" onclick="confirmAllDeduct()">全部確認扣減（'+pend.length+' 場）</button><div class="sep"></div>';
     html+=pend.map(function(s){
-      var key=sbSessKey(s);
+      var key=sessRawKey(s);
       var rows=sessDeductLines(s).map(function(l){
         var cur=null;
         shop.forEach(function(x){if(String(x.name||'').trim()===l.name&&(x.unit||'件')===l.unit)cur=x;});
@@ -2444,10 +2585,17 @@ function settle(){
   ss.unshift(rec);
   lsSet(K.sessions,ss);
   /* 快照存貨已結算帶入：記低防重複帶入（管理員之後會自動調整扣原 entry） */
-  var snapGoods=S.goods.filter(function(g){return g.fromSnapshot&&g.carryEntryId&&num(g.qty)>0;});
+  var detectedCarry=detectCarryGoods(rec);
+  var snapGoods=S.goods.filter(function(g,i){
+    return num(g.qty)>0&&detectedCarry[i]&&detectedCarry[i].carry
+      &&((g.fromSnapshot&&g.carryEntryId)||(detectedCarry[i].holding&&detectedCarry[i].holding.entryId));
+  });
   if(snapGoods.length){
     var claims=lsGet(SB_CLAIMS_KEY,[])||[];
-    snapGoods.forEach(function(g){claims.push({entryId:g.carryEntryId,qty:num(g.qty),at:rec.savedAt});});
+    snapGoods.forEach(function(g){
+      var i=S.goods.indexOf(g);
+      claims.push({entryId:g.carryEntryId||detectedCarry[i].holding.entryId,qty:num(g.qty),at:rec.savedAt});
+    });
     lsSet(SB_CLAIMS_KEY,claims);
   }
   /* 退貨／結轉：剩餘貨自動入庫（公司 or 主播） */
