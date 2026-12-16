@@ -3298,6 +3298,7 @@ function renderRecDetail(ss){
     '<div class="sep"></div>'+
     '<table><tr><th>貨品</th><th class="n">數量</th><th class="n">成本</th><th class="n">小計</th></tr>'+
     (goodsRows(rec)||'<tr><td class="empty" colspan="4">未領貨</td></tr>')+'</table>'+
+    unsoldDestHtml(rec,false)+
     '<div class="sep"></div>'+
     '<div class="row" style="margin-bottom:8px">'+
       '<button class="btn line" onclick="printRec(\'A\','+RECIDX+')">🖨 備貨單</button>'+
@@ -3582,6 +3583,45 @@ function goodsRows(rec){
       '</td><td style="text-align:right">'+money(num(g.cost)*num(g.qty))+'</td></tr>';
   }).join('');
 }
+/* 賣唔晒貨品去向：逐款列退回公司／留俾主播下次賣，結算單同記錄詳情共用 */
+function unsoldDest(rec){
+  var mode=(rec.after&&rec.after!=='none')?rec.after:(rec.hasReturn?'return':'none');
+  var dest=mode==='carry'?('留俾 '+(rec.carryTo||(rec.hosts||[])[0]||'直播主')+' 下次賣'):'退回公司';
+  var items=[];
+  if(mode!=='none'){
+    (rec.goods||[]).forEach(function(g){
+      var q=Math.min(num((rec.returns||{})[g.gid]),num(g.qty));
+      if(q>0)items.push({g:g,q:q,cost:num(g.cost)*q});
+    });
+  }
+  return {mode:mode,dest:dest,items:items,
+    qty:items.reduce(function(a,x){return a+x.q;},0),
+    cost:items.reduce(function(a,x){return a+x.cost;},0)};
+}
+function unsoldDestHtml(rec,print){
+  var d=unsoldDest(rec);
+  var head=print?'<div class="sec">三、賣唔晒貨品去向</div>'
+    :'<div class="sep"></div><h3 style="margin:0 0 8px">賣唔晒貨品去向</h3>';
+  if(d.mode==='none')
+    return head+(print?'<div class="ptot"><span>去向</span><span>無賣唔晒處理（成本全數計入本場）</span></div>'
+      :'<div class="tot"><span>去向</span><b>無賣唔晒處理（成本全數計入本場）</b></div>');
+  if(!d.items.length)
+    return head+(print?'<div class="ptot"><span>去向</span><span>冇剩貨</span></div>'
+      :'<div class="tot"><span>去向</span><b>冇剩貨</b></div>');
+  var rows=d.items.map(function(x){
+    return '<tr><td>'+esc(x.g.name)+'</td><td style="text-align:right">'+qtyText(x.q,x.g)+
+      '</td><td style="text-align:right">'+money(x.cost)+'</td><td>'+esc(d.dest)+'</td></tr>';
+  }).join('');
+  var note=d.mode==='carry'?'以上貨品留俾主播，下一場必須帶入再賣；成本已從本場已售成本扣減。'
+    :'以上貨品已退回公司；成本已從本場已售成本扣減。';
+  return head+
+    '<table><tr><th>貨品</th><th style="text-align:right">數量</th><th style="text-align:right">成本</th><th>去向</th></tr>'+
+    rows+
+    '<tr><td><b>合計（'+d.items.length+' 款）</b></td><td style="text-align:right"><b>'+d.qty+'</b></td>'+
+    '<td style="text-align:right"><b>'+money(d.cost)+'</b></td><td><b>'+esc(d.dest)+'</b></td></tr></table>'+
+    (print?'<p style="font-size:9px;color:#555;margin:4px 0 0">'+note+'</p>'
+      :'<p class="hint">'+note+'</p>');
+}
 function printA(rec){
   rec=rec||S;
   var c=dataOf(rec), rows=goodsRows(rec);
@@ -3604,28 +3644,7 @@ function printB(rec){
   var c=dataOf(rec);
   var rows=goodsRows(rec);
   var mode=rec.after||(rec.hasReturn?'return':'none');
-  var aft='';
-  if(mode!=='none'){
-    var rets=(rec.goods||[]).filter(function(g){return num((rec.returns||{})[g.gid])>0;});
-    if(rets.length){
-      var dest=mode==='carry'?((rec.carryTo||(rec.hosts||[])[0]||'直播主')+'（留待下次賣）'):'公司（退回）';
-      var rr=rets.map(function(g){
-        var q=num(rec.returns[g.gid]);
-        return '<tr><td>'+esc(g.name)+'</td><td>'+qtyText(q,g)+
-          '</td><td>'+money(num(g.cost)*q)+'</td><td>'+esc(dest)+'</td></tr>';
-      }).join('');
-      var rt=rets.reduce(function(a,g){return a+num(rec.returns[g.gid]);},0);
-      var rc=rets.reduce(function(a,g){return a+num(rec.returns[g.gid])*num(g.cost);},0);
-      aft='<div class="sec">三、未賣完貨品處理</div>'+
-        '<div class="ptot"><span>處理方式</span><span>'+(mode==='carry'?'結轉給直播主，下次再賣':'退回公司')+'</span></div>'+
-        '<table><tr><th>貨品</th><th>數量</th><th>成本</th><th>去向</th></tr>'+rr+
-        '<tr><td><b>合計</b></td><td><b>'+rets.length+' 項</b></td><td><b>'+money(rc)+'</b></td><td></td></tr></table>'+
-        '<p style="font-size:9px;color:#555;margin:4px 0 0">以上成本已從本場已售成本扣減；'+
-        (mode==='carry'?'貨物已轉入該直播主的在播庫存，下次領用時成本會再計入。':'貨物已退回公司庫存。')+'</p>';
-    }
-  }else{
-    aft='<div class="sec">三、未賣完貨品處理</div><div class="ptot"><span>處理方式</span><span>無（全部歸直播主，成本已全數計入）</span></div>';
-  }
+  var aft=unsoldDestHtml(rec,true);
   var others=(rec.others||[]).map(function(o){
     return '<div class="ptot"><span>－ '+esc(o.name||'其他')+'</span><span>'+money(o.amt)+'</span></div>';
   }).join('');
