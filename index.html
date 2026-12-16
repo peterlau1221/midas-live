@@ -343,7 +343,7 @@ tr:last-child td{border-bottom:0}
       <div class="curbar" id="sumCur"></div>
       <div class="tot"><span>銷售總額</span><b id="sRev">$0.00</b></div>
       <div class="tot"><span>貨品成本（領貨全數）</span><b id="sCogsIn">$0.00</b></div>
-      <div class="tot" id="sRetRow" style="display:none"><span>＋ 退回公司</span><b id="sRet">$0.00</b></div>
+      <div class="tot" id="sRetRow" style="display:none"><span id="sRetLabel">＋ 退回公司</span><b id="sRet">$0.00</b></div>
       <div class="tot"><span>－ 已售成本</span><b id="sCogs">$0.00</b></div>
       <div class="tot"><span>－ 平台費</span><b id="sFee">$0.00</b></div>
       <div class="tot"><span>－ 其他支出</span><b id="sOther">$0.00</b></div>
@@ -2859,7 +2859,9 @@ function renderSum(){
   $('#sCogsIn').textContent=money(c.costIn);
   $('#sCogs').textContent=money(c.soldCost);
   if($('#sRetRow')){
-    $('#sRetRow').style.display=S.hasReturn?'flex':'none';
+    var afterMode=(S.after&&S.after!=='none')?S.after:(S.hasReturn?'return':'none');
+    $('#sRetRow').style.display=afterMode!=='none'?'flex':'none';
+    if($('#sRetLabel'))$('#sRetLabel').textContent=afterMode==='carry'?'＋ 結轉主播存貨（留待下次賣）':'＋ 退回公司';
     $('#sRet').textContent=(c.unsoldPcs?'（'+c.unsoldPcs+' 件）':'')+' -'+money(c.unsoldCost);
   }
   $('#sFee').textContent=money(c.fee);
@@ -3285,7 +3287,7 @@ function renderRecDetail(ss){
     '<div class="tot"><span>直播主</span><b>'+esc((rec.hosts||[]).join('、')||'—')+'</b></div>'+
     '<div class="tot"><span>銷售總額</span><b>'+money(c.rev)+'</b></div>'+
     '<div class="tot"><span>貨品成本'+(c.lateN?'（含補貨 '+c.lateN+' 項 '+money(c.costLate)+'）':'')+'</span><b>'+money(c.costIn)+'</b></div>'+
-    (rec.hasReturn?'<div class="tot sub"><span>＋ 退回公司（'+c.unsoldPcs+' 件）</span><b>-'+money(c.unsoldCost)+'</b></div>':'')+
+    (((rec.after&&rec.after!=='none')||rec.hasReturn)?'<div class="tot sub"><span>＋ '+(rec.after==='carry'?'結轉主播存貨（留待下次賣）':'退回公司')+'（'+c.unsoldPcs+' 件）</span><b>-'+money(c.unsoldCost)+'</b></div>':'')+
     '<div class="tot"><span>－ 已售成本</span><b>'+money(c.soldCost)+'</b></div>'+
     '<div class="tot"><span>－ 平台費</span><b>'+money(c.fee)+'</b></div>'+
     '<div class="tot"><span>－ 其他支出</span><b>'+money(c.other)+'</b></div>'+
@@ -3550,12 +3552,26 @@ function dataOf(rec){
   if(rec===S)return calc(S);
   var t=rec.totals||{};
   var pcs=(rec.goods||[]).reduce(function(a,g){return a+num(g.qty);},0);
-  return {rev:num(t.rev),costIn:num(t.costIn),costLate:num(t.costLate),lateN:num(t.lateN),
+  var costIn=(t.costIn!=null)?num(t.costIn):(rec.goods||[]).reduce(function(a,g){return a+num(g.cost)*num(g.qty);},0);
+  var mode=(rec.after&&rec.after!=='none')?rec.after:(rec.hasReturn?'return':'none');
+  var unsoldCost,unsoldPcs;
+  if(t.unsoldCost!=null){unsoldCost=num(t.unsoldCost);unsoldPcs=num(t.unsoldPcs);}
+  else if(mode!=='none'){
+    unsoldCost=0;unsoldPcs=0;
+    (rec.goods||[]).forEach(function(g){
+      var q=Math.min(num((rec.returns||{})[g.gid]),num(g.qty));
+      if(q>0){unsoldCost+=num(g.cost)*q;unsoldPcs+=q;}
+    });
+  }else if(t.soldCost!=null){unsoldCost=costIn-num(t.soldCost);unsoldPcs=num(t.unsoldPcs);}
+  else{unsoldCost=0;unsoldPcs=0;}
+  /* 已售成本 = 領貨成本 - 退回/結轉成本；舊記錄 totals 就算冇 soldCost 都計得返 */
+  var soldCost=costIn-unsoldCost;
+  return {rev:num(t.rev),costIn:costIn,costLate:num(t.costLate),lateN:num(t.lateN),
     fee:num(t.fee),other:num(t.other),net:num(t.net),pool:num(t.pool),
     nHost:(rec.hosts||[]).length,perHost:num(t.perHost),
     modBase:num(t.modBase),modBonus:num(t.modBonus),modTotal:num(t.modTotal),
     own:num(t.own),items:(rec.goods||[]).length,pcs:pcs,t:{pct:num(t.pct)},
-    unsoldCost:num(t.unsoldCost),unsoldPcs:num(t.unsoldPcs)};
+    unsoldCost:unsoldCost,unsoldPcs:unsoldPcs,soldCost:soldCost};
 }
 function goodsRows(rec){
   return (rec.goods||[]).map(function(g,i){
@@ -3630,7 +3646,7 @@ function printB(rec){
     '<div class="sec">一、銷售與成本</div>'+
     '<div class="ptot"><span>場次銷售總額</span><span>'+money(c.rev)+'</span></div>'+
     '<div class="ptot"><span>貨品成本（領貨全數）'+(c.lateN?'（其中途中補貨 '+c.lateN+' 項 '+money(c.costLate)+'）':'')+'</span><span>'+money(c.costIn)+'</span></div>'+
-    (rec.hasReturn?'<div class="ptot"><span>＋ 退回公司'+(c.unsoldPcs?'（'+c.unsoldPcs+' 件）':'')+'</span><span>-'+money(c.unsoldCost)+'</span></div>':'')+
+    (mode!=='none'?'<div class="ptot"><span>＋ '+(mode==='carry'?'結轉主播存貨（留待下次賣）':'退回公司')+(c.unsoldPcs?'（'+c.unsoldPcs+' 件）':'')+'</span><span>-'+money(c.unsoldCost)+'</span></div>':'')+
     '<div class="ptot"><span>已售成本</span><span>'+money(c.soldCost)+'</span></div>'+
     '<div class="ptot"><span>－ 平台費（'+(num(rec.feePct)===6?'Carousell 固定 6%':
       (num(rec.feePct)+'%'+(num(rec.feeFixed)?' + '+money(rec.feeFixed):'')))+'）</span><span>'+money(c.fee)+'</span></div>'+
