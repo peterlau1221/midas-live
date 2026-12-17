@@ -288,7 +288,7 @@ tr:last-child td{border-bottom:0}
         <label>今日拍賣總營業額（一個數就夠）</label>
         <input type="number" id="fRev" inputmode="decimal" step="0.01" placeholder="0" oninput="updNum('revenue',this.value)">
       </div>
-      <p class="hint">不用逐筆記，直接填全日收埋嘅總數。</p>
+      <div class="field"><label>直播時長（小時）</label><input type="number" id="fDuration" step="0.1" placeholder="例：2.5" oninput="updNum('duration',this.value)"></div>
       <div class="sep"></div>
       <div class="tot"><span>銷售總額</span><b id="qRev">$0.00</b></div>
       <div class="tot"><span id="qCogsLabel">貨品成本（領貨總成本）</span><b id="qCogs">$0.00</b></div>
@@ -772,7 +772,8 @@ function sbSyncStatus(state){
     :'同步緊…';
 }
 window.addEventListener('offline',function(){if(SB_AUTH)sbSyncStatus('err');});
-window.addEventListener('online',function(){if(SB_AUTH){sbPush();sbPushShopStock();}});
+window.addEventListener('online',function(){if(SB_AUTH&&localStorage.getItem('seen_v1_0')!=='1'){localStorage.setItem('seen_v1_0','1');setTimeout(function(){alert('v1.0 更新：退貨揀包、全名揀貨、PDF報告、庫存排序');},500);}
+if(SB_AUTH){sbPush();sbPushShopStock();}});
 function sbSessKey(s){return [s.date||'',s.time||'',(s.hosts||[]).join(','),s.savedAt||''].join('|');}
 /* 鋪頭貨品目錄入常用貨品：按名合併，鋪頭成本/單位為準；用戶自己加嘅貨唔會被刪 */
 function mergeShopCatalog(items){
