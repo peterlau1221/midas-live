@@ -2218,11 +2218,11 @@ function addShopStock(){
   var qty=num($('#ssQty').value);
   if(qty<0){alert('數量唔可以係負數');return;}
   var unit=($('#ssUnit').value||'').trim()||'件';
-  var cost=num($('#ssCost').value);
+  var cost=num($('#ssCost').value);var sub=(($('#ssSub')&&$('#ssSub').value)||'').trim();var per=Math.max(1,num(($('#ssPer')&&$('#ssPer').value)||1));
   var a=shopStockList(),ex=null;
   a.forEach(function(x){if(String(x.name||'').trim()===name&&(x.unit||'件')===unit)ex=x;});
-  if(ex){ex.qty=num(ex.qty)+qty;if(cost)ex.cost=cost;}
-  else a.push({id:uid(),name:name,qty:qty,unit:unit,cost:cost});
+  if(ex){ex.qty=num(ex.qty)+qty;if(cost)ex.cost=cost;if(sub){ex.sub=sub;ex.per=per;}}
+  else a.push({id:uid(),name:name,qty:qty,unit:unit,cost:cost,sub:sub,per:sub?per:1});
   saveShopStock(a);renderStk();showToast('已加入鋪頭庫存：'+name);
 }
 /* 批量入鋪頭庫存：每行「貨品名, 數量, 單位, 成本」，單位/成本可省略；
@@ -2714,6 +2714,7 @@ function renderStk(){
     +'<div class="row field"><div><label>數量</label><input type="number" id="ssQty" inputmode="decimal" step="any" min="0" value="1"></div>'
     +'<div style="flex:.7"><label>單位</label><input type="text" id="ssUnit" list="shopUnitList" value="件"></div>'
     +'<div><label>成本／每件（可選）</label><input type="number" id="ssCost" inputmode="decimal" step="0.01" min="0" placeholder="0"></div></div>'
+    +'<div class="row field"><div><label>小單位（可選）</label><input type="text" id="ssSub" placeholder="例：包／盒／件"></div><div><label>每大單位幾多小單位</label><input type="number" id="ssPer" min="1" placeholder="例：36"></div></div>'
     +'<button class="btn full" onclick="addShopStock()">＋ 加入鋪頭庫存</button>'
     +'<div class="sep"></div>'
     +'<div class="field"><label>批量入庫（貼上，一行一款）</label>'
