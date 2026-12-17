@@ -957,7 +957,7 @@ function sbPushShopStock(changed){
   clearTimeout(sbShopTimer);
   sbShopTimer=setTimeout(function(){
     try{
-      var items=[];try{items=JSON.parse(localStorage.getItem(SB_SHOP_KEY)||'[]');}catch(e){}
+      var items=[];try{items=JSON.parse(localStorage.getItem(SB_SHOP_KEY)||'[]');}catch(e){} if(!items.length){sbPullShopStock();return;}
       var meta={};try{meta=JSON.parse(localStorage.getItem(SB_SHOP_META_KEY)||'{}');}catch(e){}
       var adjs=[];try{adjs=JSON.parse(localStorage.getItem(SB_ADJ_KEY)||'[]');}catch(e){}
       var holds=computeHoldingsSnapshot();
