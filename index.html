@@ -2839,6 +2839,7 @@ function delStock(id){
 }
 function renderSale(){
   $('#fRev').value=(num(S.revenue)?S.revenue:'');
+  if($('#fDuration'))$('#fDuration').value=(num(S.duration)?S.duration:'');
   renderLate();
   renderAfter();
   renderCurBars();
@@ -3678,7 +3679,7 @@ function printB(rec){
   $('#printSheet').innerHTML='<div class="pwrap">'+
     head('直播結算單（播後）',rec)+
     '<div class="sec">一、銷售與成本</div>'+
-    ((S.duration||c.duration)?'<div class="ptot"><span>直播時長</span><span>'+(S.duration||c.duration)+' 小時</span></div>':'')+'<div class="ptot"><span>場次銷售總額</span><span>'+money(c.rev)+'</span></div>'+
+    (num(rec.duration)?'<div class="ptot"><span>直播時長</span><span>'+num(rec.duration)+' 小時</span></div>':'')+'<div class="ptot"><span>場次銷售總額</span><span>'+money(c.rev)+'</span></div>'+
     '<div class="ptot"><span>貨品成本（領貨全數）'+(c.lateN?'（其中途中補貨 '+c.lateN+' 項 '+money(c.costLate)+'）':'')+'</span><span>'+money(c.costIn)+'</span></div>'+
     (mode!=='none'?'<div class="ptot"><span>＋ '+(mode==='carry'?'結轉主播存貨（留待下次賣）':'退回公司')+(c.unsoldPcs?'（'+c.unsoldPcs+' 件）':'')+'</span><span>-'+money(c.unsoldCost)+'</span></div>':'')+
     '<div class="ptot"><span>已售成本</span><span>'+money(c.soldCost)+'</span></div>'+
