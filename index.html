@@ -1331,7 +1331,7 @@ function pickLib(i){
 }
 function addGood(){
   var name=$('#gName').value.trim();
-  if(!name){alert('請輸入貨品名稱');return;}
+  if(!name){alert('請揀貨品全名');return;} var _lib=lsGet(K.goods,[]);var _ex=_lib.filter(function(x){return x.name.toLowerCase()===name.toLowerCase();})[0];if(!_ex){alert('請喺常用貨品揀全名，唔好打短名');return;} name=_ex.name;
   var cost=num($('#gCost').value), qty=Math.max(0.01,num($('#gQty').value)||0);
   var unit=($('#gUnit')&&$('#gUnit').value)||'件';
   var sub=(($('#gSub')&&$('#gSub').value)||'').trim();
@@ -1414,7 +1414,7 @@ function qtyText(big,g){g=Object.assign({},g);if(!g.sub){if(/mini-tin|mini tin/i
 var RETUNIT={},STKUNIT={};
 function addLate(){
   var name=($('#lName').value||'').trim();
-  if(!name){alert('請輸入貨品名稱');return;}
+  if(!name){alert('請揀貨品全名');return;} var _lib=lsGet(K.goods,[]);var _ex=_lib.filter(function(x){return x.name.toLowerCase()===name.toLowerCase();})[0];if(!_ex){alert('請喺常用貨品揀全名，唔好打短名');return;} name=_ex.name;
   var cost=num($('#lCost').value);
   var unit=($('#lUnit')&&$('#lUnit').value)||'件';
   var sub0=(($('#lSub')&&$('#lSub').value)||'').trim();
@@ -2212,7 +2212,7 @@ function shopStockList(){var a=lsGet(K.shopstock,[]);return Array.isArray(a)?a.s
 function saveShopStock(a){lsSet(K.shopstock,a);mergeShopCatalog(a);}
 function addShopStock(){
   var name=($('#ssName').value||'').trim();
-  if(!name){alert('請輸入貨品名稱');return;}
+  if(!name){alert('請揀貨品全名');return;} var _lib=lsGet(K.goods,[]);var _ex=_lib.filter(function(x){return x.name.toLowerCase()===name.toLowerCase();})[0];if(!_ex){alert('請喺常用貨品揀全名，唔好打短名');return;} name=_ex.name;
   var qty=num($('#ssQty').value);
   if(qty<0){alert('數量唔可以係負數');return;}
   var unit=($('#ssUnit').value||'').trim()||'件';
