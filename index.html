@@ -779,7 +779,7 @@ function mergeShopCatalog(items){
   if(!Array.isArray(items))return;
   var cat=items.filter(function(x){return x&&String(x.name||'').trim();})
     .map(function(x){return {name:String(x.name).trim(),unit:x.unit||'件',cost:num(x.cost),
-      qty:(x.qty===undefined||x.qty===null)?null:num(x.qty),sub:x.sub||'',per:num(x.per)||1};}); /* qty=全庫數量，主播計剩餘可用 */
+      qty:(x.qty===undefined||x.qty===null)?null:num(x.qty),sub:x.sub||((/one piece|op-|eb-/i.test(x.name)&&x.unit==='箱')?'盒':(/bundle/i.test(x.name)?'包':'')),per:num(x.per)||((/one piece|op-|eb-/i.test(x.name)&&x.unit==='箱')?12:(/bundle/i.test(x.name)?36:1))};}); /* qty=全庫數量，主播計剩餘可用 */
   localStorage.setItem(SB_CATALOG_KEY,JSON.stringify(cat));
   var lib=[];try{lib=JSON.parse(localStorage.getItem('midas_live_goods')||'[]');}catch(e){}
   if(!Array.isArray(lib))lib=[];
