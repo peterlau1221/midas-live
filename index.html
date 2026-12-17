@@ -456,7 +456,7 @@ tr:last-child td{border-bottom:0}
 
 <script>
 /* ============ 基礎 ============ */
-var K={draft:'midas_live_draft',drafts:'midas_live_drafts',sessions:'midas_live_sessions',goods:'midas_live_goods',tiers:'midas_live_tiers',stock:'midas_live_stock',hosts:'midas_live_hosts',shopstock:'midas_live_shopstock'};
+var K={draft:'midas_live_draft',drafts:'midas_live_drafts',sessions:'midas_live_sessions',goods:'midas_live_goods',tiers:stock:'midas_live_stock',hosts:'midas_live_hosts',shopstock:'midas_live_shopstock'};
 function $(s){return document.querySelector(s);}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 function num(v){var n=parseFloat(v);return isNaN(n)?0:n;}
@@ -468,7 +468,7 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){aler
 /* ===== 雲端同步 + 登入（Supabase）===== */
 var SB_URL='https://vugetcgmzdvzpghkqntl.supabase.co';
 var SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ1Z2V0Y2dtemR2enBnaGtxbnRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzQ5MjAsImV4cCI6MjExMjgxMDkyMH0.TEa5wr0QNxFGEyw6lUPmwZ9YJe12Xc39Mr3LhwnXOmk';
-var SB_KEYS=['midas_live_drafts','midas_live_sessions','midas_live_goods','midas_live_tiers','midas_live_stock','midas_live_hosts','midas_live_carry_claims','midas_live_my_host'];
+var SB_KEYS=['midas_live_drafts','midas_live_sessions','midas_live_goods','midas_live_stock','midas_live_hosts','midas_live_carry_claims','midas_live_my_host'];
 /* 鋪頭庫存唔跟個人行同步，改用共用行 id='shopstock'，三個管理員共用一份 */
 var SB_SHOP_KEY='midas_live_shopstock';
 var SB_SHOP_TS_KEY='midas_live_shopstock_ts';
@@ -819,7 +819,7 @@ function sbPullShopStock(){
     if(Array.isArray(cloud.cancelledDrafts))localStorage.setItem(SB_CANCELLED_KEY,JSON.stringify(cloud.cancelledDrafts));
     if(Array.isArray(cloud.sessionOverrides))localStorage.setItem(SB_OVERRIDES_KEY,JSON.stringify(cloud.sessionOverrides));
     if(Array.isArray(cloud.draftSnapshot))localStorage.setItem(SB_DRAFT_SNAP_KEY,JSON.stringify(cloud.draftSnapshot));
-    if(Array.isArray(cloud.tiers)&&cloud.tiers.length){localStorage.setItem('midas_live_tiers',JSON.stringify(cloud.tiers));if(typeof TIERS!=='undefined')TIERS=cloud.tiers;}
+    if(Array.isArray(cloud.tiers)&&cloud.tiers.length){localStorage.setItem(JSON.stringify(cloud.tiers));if(typeof TIERS!=='undefined')TIERS=cloud.tiers;}
     if(Array.isArray(cloud.hostRoster))localStorage.setItem(SB_ROSTER_KEY,JSON.stringify(cleanRoster(cloud.hostRoster)));
     if(cloud.accountHosts&&typeof cloud.accountHosts==='object'&&!(typeof sbShopDirty!=='undefined'&&sbShopDirty)){
       saveAccountHostsLocal(cloud.accountHosts);
@@ -3522,11 +3522,11 @@ function renderSet(){
   });
   $('#libTbl').innerHTML=lib.length?lh:'<tr><td class="empty">未有常用貨品</td></tr>';
 }
-function setTier(i,f,v){TIERS[i][f]=num(v);lsSet(K.tiers,TIERS);if(typeof sbPushShopStock==='function')sbPushShopStock(true);renderSum();}
-function addTier(){TIERS.push({min:0,pct:30});lsSet(K.tiers,TIERS);renderSet();}
-function delTier(i){
+function setTier(i,f,v){if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;TIERS[i][f]=num(v);lsSet(K.tiers,TIERS);if(typeof sbPushShopStock==='function')sbPushShopStock(true);renderSum();}
+function addTier(){if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email))){alert('只有管理員可以改階梯');return;}TIERS.push({min:0,pct:30});lsSet(K.tiers,TIERS);sbPushShopStock(true);renderSet();}
+function delTier(i){if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
   if(TIERS.length<=1){alert('最少要保留一檔');return;}
-  TIERS.splice(i,1);lsSet(K.tiers,TIERS);renderSet();renderSum();
+  TIERS.splice(i,1);lsSet(K.tiers,TIERS);sbPushShopStock(true);renderSet();renderSum();
 }
 function delLib(i){
   var lib=lsGet(K.goods,[]);lib.splice(i,1);lsSet(K.goods,lib);renderSet();renderOpen();
