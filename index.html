@@ -831,7 +831,7 @@ function sbPullShopStock(){
     }
     if(sbIsAdmin(SB_AUTH.user.email)){
       var localTs=localStorage.getItem(SB_SHOP_TS_KEY)||'';
-      if(cloud.savedAt&&cloud.savedAt>localTs){
+      if(cloud.savedAt&&(cloud.savedAt>localTs||((cloud.items||[]).length&&!JSON.parse(localStorage.getItem(SB_SHOP_KEY)||'[]').length))){
         localStorage.setItem(SB_SHOP_KEY,JSON.stringify(cloud.items||[]));
         localStorage.setItem(SB_SHOP_META_KEY,JSON.stringify({baselineAt:cloud.baselineAt||'',applied:Array.isArray(cloud.applied)?cloud.applied:[],lastAt:cloud.lastAt||'',lastInfo:cloud.lastInfo||'',inventoryDate:cloud.inventoryDate||'',carryProcessed:Array.isArray(cloud.carryProcessed)?cloud.carryProcessed:[]}));
         localStorage.setItem(SB_SHOP_TS_KEY,cloud.savedAt);
