@@ -624,6 +624,7 @@ function effectiveSessions(list){
     c.hosts=hosts;
     if(o&&o.title)c.title=o.title;
     if(o)c._override=true;
+    if(o&&o.pct!=null&&c.totals){var net=num(c.totals.net);c.totals.pct=num(o.pct);c.totals.pool=net>0?net*num(o.pct)/100:0;c.totals.modTotal=c.hasMod?c.totals.pool*20/100+(net>=10000?net*5/100:0):0;c.totals.own=net-c.totals.pool-c.totals.modTotal;}
     if(c.totals&&c.hosts&&c.hosts.length)c.totals.perHost=num(c.totals.pool)/c.hosts.length;
     return c;
   });
@@ -3331,6 +3332,8 @@ function adminFixHosts(idx){
     +'<input id="fixHosts" type="text" value="'+esc((eff.hosts||[]).join(', '))+'" placeholder="例：達" style="width:100%;box-sizing:border-box;padding:12px;margin:4px 0 12px;border:1px solid #ccc;border-radius:8px;font-size:16px">'
     +'<label style="font-size:13px;color:#555">場次名稱（可留空唔改）</label>'
     +'<input id="fixTitle" type="text" value="'+esc(eff.title||'')+'" style="width:100%;box-sizing:border-box;padding:12px;margin:4px 0 6px;border:1px solid #ccc;border-radius:8px;font-size:16px" onkeydown="if(event.key===\'Enter\')confirmFixHosts()">'
+    +'<label style="font-size:13px;color:#555">分成 %（留空唔改）</label>'
+    +'<input id="fixPct" type="number" value="'+(eff.totals?num(eff.totals.pct):'')+'" style="width:100%;box-sizing:border-box;padding:12px;margin:4px 0 6px;border:1px solid #ccc;border-radius:8px;font-size:16px">'
     +'<p id="fixMsg" style="min-height:20px;margin:6px 0;color:#c0392b;font-size:14px"></p>'
     +'<div style="display:flex;gap:10px">'
     +'<button onclick="closeFixHosts()" style="flex:1;padding:13px;border:1px solid #ccc;border-radius:8px;background:#fff;color:#333;font-size:16px;font-weight:700;cursor:pointer">取消</button>'
@@ -3347,7 +3350,7 @@ function confirmFixHosts(){
   var title=document.getElementById('fixTitle').value.trim();
   if(!hosts.length){document.getElementById('fixMsg').textContent='請填直播主名';return;}
   var ovs=sessionOverrides().filter(function(o){return o.key!==FIX_CTX.key;});
-  ovs.push({key:FIX_CTX.key,hosts:hosts,title:title,at:new Date().toISOString(),by:SB_AUTH.user.email});
+  var pctV=document.getElementById('fixPct').value.trim();ovs.push({key:FIX_CTX.key,hosts:hosts,title:title,pct:pctV===''?null:num(pctV),at:new Date().toISOString(),by:SB_AUTH.user.email});
   localStorage.setItem(SB_OVERRIDES_KEY,JSON.stringify(ovs));
   closeFixHosts();
   sbPushShopStock(true); /* 同步修正畀所有人 */
