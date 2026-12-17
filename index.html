@@ -405,7 +405,7 @@ tr:last-child td{border-bottom:0}
       <h2>匯出 / 備份</h2>
       <button class="btn gold full" style="margin-bottom:8px" onclick="exportReport()">📄 產生報告（HTML · 可直接發給老闆）</button>
       <div class="row" style="margin-bottom:8px">
-        <button class="btn line" onclick="exportCSV()">匯出 CSV</button>
+        <button class="btn line" onclick="exportCSV()">匯出 CSV</button><button class="btn gold" onclick="exportPDF()">📄 產生 PDF 報告</button>
         <button class="btn line" onclick="backup()">備份 JSON</button>
       </div>
       <label class="btn line full" style="text-align:center;position:relative;overflow:hidden">
@@ -3456,6 +3456,7 @@ function exportReport(){
   dl(html,'直播紀錄報告_'+today()+'.html','text/html');
   showToast('已產生報告，可發給老闆或上載');
 }
+function exportPDF(){var ss=effectiveSessions();if(!ss.length){alert('未有記錄');return;}var html=buildReportHtml(ss);var m=html.match(/<body>([\s\S]*)<\/body>/);$('#printSheet').innerHTML=m?m[1]:html;setTimeout(function(){window.print();},100);}
 function exportCSV(){
   var ss=lsGet(K.sessions,[]);
   if(!ss.length){alert('未有記錄可匯出');return;}
