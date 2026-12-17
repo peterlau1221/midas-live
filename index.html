@@ -819,7 +819,7 @@ function sbPullShopStock(){
     if(Array.isArray(cloud.cancelledDrafts))localStorage.setItem(SB_CANCELLED_KEY,JSON.stringify(cloud.cancelledDrafts));
     if(Array.isArray(cloud.sessionOverrides))localStorage.setItem(SB_OVERRIDES_KEY,JSON.stringify(cloud.sessionOverrides));
     if(Array.isArray(cloud.draftSnapshot))localStorage.setItem(SB_DRAFT_SNAP_KEY,JSON.stringify(cloud.draftSnapshot));
-    if(Array.isArray(cloud.tiers)&&cloud.tiers.length){localStorage.setItem(JSON.stringify(cloud.tiers));if(typeof TIERS!=='undefined')TIERS=cloud.tiers;}
+    if(Array.isArray(cloud.tiers)&&cloud.tiers.length){localStorage.setItem('midas_live_tiers',JSON.stringify(cloud.tiers));if(typeof TIERS!=='undefined')TIERS=cloud.tiers;}
     if(Array.isArray(cloud.hostRoster))localStorage.setItem(SB_ROSTER_KEY,JSON.stringify(cleanRoster(cloud.hostRoster)));
     if(cloud.accountHosts&&typeof cloud.accountHosts==='object'&&!(typeof sbShopDirty!=='undefined'&&sbShopDirty)){
       saveAccountHostsLocal(cloud.accountHosts);
@@ -831,7 +831,7 @@ function sbPullShopStock(){
     }
     if(sbIsAdmin(SB_AUTH.user.email)){
       var localTs=localStorage.getItem(SB_SHOP_TS_KEY)||'';
-      if(cloud.savedAt&&(cloud.savedAt>localTs||((cloud.items||[]).length&&!JSON.parse(localStorage.getItem(SB_SHOP_KEY)||'[]').length))){
+      if(cloud.savedAt&&((cloud.items||[]).length||cloud.savedAt>localTs)){
         localStorage.setItem(SB_SHOP_KEY,JSON.stringify(cloud.items||[]));
         localStorage.setItem(SB_SHOP_META_KEY,JSON.stringify({baselineAt:cloud.baselineAt||'',applied:Array.isArray(cloud.applied)?cloud.applied:[],lastAt:cloud.lastAt||'',lastInfo:cloud.lastInfo||'',inventoryDate:cloud.inventoryDate||'',carryProcessed:Array.isArray(cloud.carryProcessed)?cloud.carryProcessed:[]}));
         localStorage.setItem(SB_SHOP_TS_KEY,cloud.savedAt);
