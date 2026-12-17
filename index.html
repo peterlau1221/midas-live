@@ -1538,8 +1538,9 @@ function renderAfter(){
     var q=num(S.returns[g.gid]);
     var u=RETUNIT[g.gid]||g.unit||'件';
     var shown=(g.sub&&u===g.sub)?Math.round(q*num(g.per)*1000)/1000:q;
+    var retHint=g.sub?'<div class="mini">退幾多'+esc(g.sub)+'就揀'+esc(g.sub)+'填，唔使計小數（1'+esc(g.unit)+'='+num(g.per)+esc(g.sub)+'）</div>':'';
     var perSetter=(!g.sub&&g.unit==='盒')?'<div class="mini">1盒=<input type="number" min="1" placeholder="36" style="width:48px;padding:2px" onchange="setGoodPer(\''+g.gid+'\',this.value)">包</div>':'';
-    return '<tr><td>'+esc(g.name)+'<div class="mini">領 '+qtyText(g.qty,g)+' · 成本 '+money(g.cost)+'</div>'+perSetter+'</td>'+
+    return '<tr><td>'+esc(g.name)+'<div class="mini">領 '+qtyText(g.qty,g)+' · 成本 '+money(g.cost)+'</div>'+perSetter+retHint+'</td>'+
       '<td class="n" style="width:120px">'+
         '<select id="ru_'+g.gid+'" onchange="chgRetUnit(\''+g.gid+'\')" style="width:60px;display:inline-block;padding:6px 2px;font-size:12px">'+unitOpts(g,u)+'</select>'+
         '<input type="number" min="0" step="any" value="'+(shown||'')+'" id="rv_'+g.gid+'" placeholder="0" style="width:52px;display:inline-block;text-align:right;padding:6px 4px" oninput="setReturn(\''+g.gid+'\',this.value,this.parentNode.querySelector(\'select\').value)">'+
