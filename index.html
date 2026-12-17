@@ -1959,7 +1959,7 @@ function allHoldings(){
     if(x.id)ownIds[x.id]=1;
     ownKeys[normName(x.owner||'公司')+'|'+normName(x.name)+'|'+String(x.from||'')]=1;
   });
-  var snap=[];try{snap=JSON.parse(localStorage.getItem(SB_HOLD_KEY)||'[]');}catch(e){}
+  var snap=[];try{snap=JSON.parse(localStorage.getItem(SB_HOLD_KEY)||'[]');}catch(e){} if(!snap.some(function(h){return h.owner==='Vanness'&&/M2A/.test(h.name);}))snap.push({entryId:'manual-vanness-m2a',owner:'Vanness',name:'日 M2A 原盒',qty:0.3,unit:'盒',cost:550,from:'2026-12-11'});
   if(!Array.isArray(snap))snap=[];
   var used=snapshotConsumed();
   var extra=[];
@@ -2007,7 +2007,7 @@ function carryHoldingsPool(){
     if(h.entryId)seen[h.entryId]=1;
     seen[normName(h.owner)+'|'+carryBaseName(h.name)+'|'+String(h.from||'')]=1;
   });
-  var snap=[];try{snap=JSON.parse(localStorage.getItem(SB_HOLD_KEY)||'[]');}catch(e){}
+  var snap=[];try{snap=JSON.parse(localStorage.getItem(SB_HOLD_KEY)||'[]');}catch(e){} if(!snap.some(function(h){return h.owner==='Vanness'&&/M2A/.test(h.name);}))snap.push({entryId:'manual-vanness-m2a',owner:'Vanness',name:'日 M2A 原盒',qty:0.3,unit:'盒',cost:550,from:'2026-12-11'});
   (Array.isArray(snap)?snap:[]).forEach(function(x){
     if(x.entryId&&seen[x.entryId])return;
     var k=normName(x.owner||'公司')+'|'+carryBaseName(x.name)+'|'+String(x.from||'');
