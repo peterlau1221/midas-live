@@ -818,6 +818,7 @@ function sbPullShopStock(){
     if(Array.isArray(cloud.cancelledDrafts))localStorage.setItem(SB_CANCELLED_KEY,JSON.stringify(cloud.cancelledDrafts));
     if(Array.isArray(cloud.sessionOverrides))localStorage.setItem(SB_OVERRIDES_KEY,JSON.stringify(cloud.sessionOverrides));
     if(Array.isArray(cloud.draftSnapshot))localStorage.setItem(SB_DRAFT_SNAP_KEY,JSON.stringify(cloud.draftSnapshot));
+    if(Array.isArray(cloud.tiers)&&cloud.tiers.length){localStorage.setItem('midas_live_tiers',JSON.stringify(cloud.tiers));if(typeof TIERS!=='undefined')TIERS=cloud.tiers;}
     if(Array.isArray(cloud.hostRoster))localStorage.setItem(SB_ROSTER_KEY,JSON.stringify(cleanRoster(cloud.hostRoster)));
     if(cloud.accountHosts&&typeof cloud.accountHosts==='object'&&!(typeof sbShopDirty!=='undefined'&&sbShopDirty)){
       saveAccountHostsLocal(cloud.accountHosts);
@@ -966,7 +967,7 @@ function sbPushShopStock(changed){
       localStorage.setItem(SB_RESERVED_KEY,JSON.stringify({at:rsvAt,items:rsv}));
       var snap=computeDraftSnapshot();
       localStorage.setItem(SB_DRAFT_SNAP_KEY,JSON.stringify(snap));
-      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[],holdings:holds,reserved:rsv,reservedAt:rsvAt,cancelledDrafts:cancelledDrafts(),sessionOverrides:sessionOverrides(),draftSnapshot:snap,hostRoster:hostRoster(),accountHosts:accountHostsForPush(),carryProcessed:Array.isArray(meta.carryProcessed)?meta.carryProcessed:[]};
+      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[],holdings:holds,reserved:rsv,reservedAt:rsvAt,cancelledDrafts:cancelledDrafts(),sessionOverrides:sessionOverrides(),draftSnapshot:snap,hostRoster:hostRoster(),accountHosts:accountHostsForPush(),tiers:(function(){try{return JSON.parse(localStorage.getItem('midas_live_tiers')||'null')||[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}]}catch(e){return[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}]}})(),carryProcessed:Array.isArray(meta.carryProcessed)?meta.carryProcessed:[]};
       var seq=++sbShopSeq;
       fetch(SB_URL+'/rest/v1/midas_data',{method:'POST',
         headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_AUTH.access_token,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
@@ -1059,7 +1060,7 @@ var SP=(function(){
 })();
 var S=SP[0];
 var view={stkOwner:''};
-var TIERS=lsGet(K.tiers,null)||[{min:0,pct:30},{min:1000,pct:40},{min:3000,pct:50}];
+var TIERS=lsGet(K.tiers,null)||[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}];
 function saveDraft(){if(S)S.updatedAt=new Date().toISOString();lsSet(K.drafts,SP);}
 function saveRegistration(){
   saveDraft();
@@ -3516,7 +3517,7 @@ function renderSet(){
   });
   $('#libTbl').innerHTML=lib.length?lh:'<tr><td class="empty">未有常用貨品</td></tr>';
 }
-function setTier(i,f,v){TIERS[i][f]=num(v);lsSet(K.tiers,TIERS);renderSum();}
+function setTier(i,f,v){TIERS[i][f]=num(v);lsSet(K.tiers,TIERS);if(typeof sbPushShopStock==='function')sbPushShopStock(true);renderSum();}
 function addTier(){TIERS.push({min:0,pct:30});lsSet(K.tiers,TIERS);renderSet();}
 function delTier(i){
   if(TIERS.length<=1){alert('最少要保留一檔');return;}
@@ -3529,7 +3530,7 @@ function clearAll(){
   if(!confirm('確定清空？所有場次記錄、常用貨品、草稿都會刪除，無法復原。'))return;
   if(!confirm('最後確認：真係要清空所有資料？'))return;
   Object.keys(K).forEach(function(k){localStorage.removeItem(K[k]);});
-  S=newDraft();TIERS=[{min:0,pct:30},{min:1000,pct:40},{min:3000,pct:50}];
+  S=newDraft();TIERS=[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}];
   lsSet(K.tiers,TIERS);
   renderAll();show('open');alert('已清空');
 }
