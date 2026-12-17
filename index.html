@@ -3367,7 +3367,7 @@ function delRec(i){
   if(!confirm('刪除「'+(ss[i].date||'')+' '+(ss[i].title||'未命名')+'」這筆記錄？'))return;
   ss.splice(i,1);lsSet(K.sessions,ss);renderRec();
 }
-function exportReport(){
+function buildReportHtml(){
   var ss=effectiveSessions(lsGet(K.sessions,[]));
   if(!ss.length){alert('未有已存檔場次，報告會係空白');return;}
   var list=ss.slice().reverse();
@@ -3453,10 +3453,10 @@ function exportReport(){
     '<th class="n">助手</th><th class="n">公司</th></tr>'+rows+'</table></div>'+
     '<div class="ft">本報告為靜態快照，數字以匯出時嘅已存檔場次為準。</div>'+
     '</div></body></html>';
-  dl(html,'直播紀錄報告_'+today()+'.html','text/html');
-  showToast('已產生報告，可發給老闆或上載');
+  return html;
 }
-function exportPDF(){var ss=effectiveSessions();if(!ss.length){alert('未有記錄');return;}var html=buildReportHtml(ss);var m=html.match(/<body>([\s\S]*)<\/body>/);$('#printSheet').innerHTML=m?m[1]:html;setTimeout(function(){window.print();},100);}
+function exportReport(){var html=buildReportHtml();if(html){dl(html,'直播紀錄報告_'+today()+'.html','text/html');showToast('已產生報告');}}
+function exportPDF(){var html=buildReportHtml();if(!html)return;var m=html.match(/<body>([\s\S]*)<\/body>/);$('#printSheet').innerHTML=m?m[1]:html;setTimeout(function(){window.print();},100);}
 function exportCSV(){
   var ss=lsGet(K.sessions,[]);
   if(!ss.length){alert('未有記錄可匯出');return;}
