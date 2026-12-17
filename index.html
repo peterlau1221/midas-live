@@ -1405,7 +1405,7 @@ function toBig(v,u,g){
   if(g.sub&&u===g.sub&&num(g.per)>1)return num(v)/num(g.per);
   return num(v);
 }
-function qtyText(big,g){
+function qtyText(big,g){g=Object.assign({},g);if(!g.sub){if(/mini-tin|mini tin/i.test(g.name||'')){g.sub='包';g.per=10;}else if(/bundle|temporal force/i.test(g.name||'')){g.sub='包';g.per=36;}else if(/one piece|op-|eb-/i.test(g.name||'')&&g.unit==='箱'){g.sub='盒';g.per=12;}}
   big=num(big);var u=g.unit||'件';
   var s=fmtQty(big,u);
   if(g.sub&&num(g.per)>1){var sm=Math.round(big*num(g.per)*1000)/1000;s+='（'+sm+' '+g.sub+'）';}
