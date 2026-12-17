@@ -2673,7 +2673,7 @@ function renderStk(){
   var html='<div class="card"><h2>庫存總覽（管理員）</h2>'
     +'<div class="row field"><div><label>全庫登記日期</label>'
     +'<input type="date" id="invDate" value="'+esc(inventoryDate())+'" onchange="setInventoryDate(this.value)"></div>'
-    +'<div style="align-self:flex-end"><button class="btn full" onclick="printAllStock()">🖨 一鍵打印全庫</button></div></div>'
+    +'<div style="align-self:flex-end"><button class="btn full" onclick="printAllStock()">📄 一鍵產生庫存 PDF</button></div></div>'
     +'<div class="statgrid">'
     +'<div class="statbox"><div class="lb">鋪頭庫存值（成本）</div><div class="vl">'+money(shopVal)+'</div></div>'
     +'<div class="statbox"><div class="lb">主播持有值（成本）</div><div class="vl">'+money(hostVal)+'</div></div>'
