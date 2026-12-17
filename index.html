@@ -3456,7 +3456,15 @@ function buildReportHtml(){
   return html;
 }
 function exportReport(){var html=buildReportHtml();if(html){dl(html,'直播紀錄報告_'+today()+'.html','text/html');showToast('已產生報告');}}
-function exportPDF(){var html=buildReportHtml();if(!html)return;var m=html.match(/<body>([\s\S]*)<\/body>/);$('#printSheet').innerHTML=m?m[1]:html;setTimeout(function(){window.print();},100);}
+function exportPDF(){var html=buildReportHtml();if(!html)return;
+  /* 開新頁顯示完整報告（連樣式），再自動彈列印／儲存 PDF；舊版只抽 body 入隱藏 printSheet，樣式被剝走，手機撳完似空白 */
+  var printable=html.replace('</body>','<script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body>');
+  var u=URL.createObjectURL(new Blob([printable],{type:'text/html;charset=utf-8'}));
+  var w=window.open(u,'_blank');
+  if(!w){var m=html.match(/<style>([\s\S]*?)<\/style>/),b=html.match(/<body>([\s\S]*)<\/body>/);
+    $('#printSheet').innerHTML=(m?'<style>'+m[1]+'<\/style>':'')+(b?b[1]:html);
+    setTimeout(function(){window.print();},100);}
+  showToast('報告已開，揀「儲存做 PDF」');}
 function exportCSV(){
   var ss=lsGet(K.sessions,[]);
   if(!ss.length){alert('未有記錄可匯出');return;}
