@@ -2363,7 +2363,7 @@ function confirmDeduct(key,skip){
   var lines=sessDeductLines(s).filter(function(l){return l.net;});
   var msg='確認扣減鋪頭庫存？\n\n'+(s.date||'')+' '+((s.hosts||[]).join('、')||'未指定主播')+'\n'
     +lines.map(function(l){return '・'+l.name+' 淨扣 '+fmtQty(l.net)+' '+l.unit;}).join('\n');
-  if(!confirm(msg))return;
+  /*confirm removed*/
   var warn=applyDeduction(s,false);
   renderStk();
   showToast(warn.length?'已扣減，但有庫存不足警告':'已扣減鋪頭庫存');
@@ -2371,7 +2371,7 @@ function confirmDeduct(key,skip){
 }
 function confirmAllDeduct(){
   var list=pendingDeductions();if(!list.length)return;
-  if(!confirm('全部確認扣減 '+list.length+' 場？'))return;
+  
   var warn=[];
   list.forEach(function(s){warn=warn.concat(applyDeduction(s,false));});
   renderStk();showToast('已全部扣減 '+list.length+' 場');
@@ -2929,7 +2929,7 @@ function settle(){
           (c.nHost?'\n每位主播：'+money(c.perHost):'')+
           (S.hasMod?'\n助手：'+money(c.modTotal):'')+
           '\n公司所得：'+money(c.own);
-  if(!confirm(msg))return;
+  /*confirm removed*/
   var ss=lsGet(K.sessions,[]);
   var rec=JSON.parse(JSON.stringify(S));
   rec.savedAt=new Date().toISOString();
