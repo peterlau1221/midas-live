@@ -779,15 +779,15 @@ function mergeShopCatalog(items){
   if(!Array.isArray(items))return;
   var cat=items.filter(function(x){return x&&String(x.name||'').trim();})
     .map(function(x){return {name:String(x.name).trim(),unit:x.unit||'件',cost:num(x.cost),
-      qty:(x.qty===undefined||x.qty===null)?null:num(x.qty)};}); /* qty=全庫數量，主播計剩餘可用 */
+      qty:(x.qty===undefined||x.qty===null)?null:num(x.qty),sub:x.sub||'',per:num(x.per)||1};}); /* qty=全庫數量，主播計剩餘可用 */
   localStorage.setItem(SB_CATALOG_KEY,JSON.stringify(cat));
   var lib=[];try{lib=JSON.parse(localStorage.getItem('midas_live_goods')||'[]');}catch(e){}
   if(!Array.isArray(lib))lib=[];
   cat.forEach(function(c){
     var ex=null;
     lib.forEach(function(x){if(String(x.name||'').trim().toLowerCase()===c.name.toLowerCase())ex=x;});
-    if(ex){ex.cost=c.cost;ex.unit=c.unit;ex.src='shop';}
-    else lib.push({name:c.name,cost:c.cost,unit:c.unit,src:'shop'});
+    if(ex){ex.cost=c.cost;ex.unit=c.unit;ex.src='shop';if(c.sub){ex.sub=c.sub;ex.per=c.per;}}
+    else lib.push({name:c.name,cost:c.cost,unit:c.unit,src:'shop',sub:c.sub,per:c.per});
   });
   localStorage.setItem('midas_live_goods',JSON.stringify(lib));
 }
@@ -1506,6 +1506,7 @@ function setReturn(gid,v,u){
   if($('#qGross'))$('#qGross').textContent=money(c.rev-c.soldCost);
   renderSum();
 }
+function setGoodPer(gid,v){var n=num(v);if(n<=1)return;S.goods.forEach(function(g){if(g.gid===gid){g.sub='包';g.per=n;}});saveDraft();renderAfter();renderSum();}
 function chgRetUnit(gid){
   var g=null;S.goods.forEach(function(x){if(x.gid===gid)g=x;});
   if(!g)return;
@@ -1537,7 +1538,8 @@ function renderAfter(){
     var q=num(S.returns[g.gid]);
     var u=RETUNIT[g.gid]||g.unit||'件';
     var shown=(g.sub&&u===g.sub)?Math.round(q*num(g.per)*1000)/1000:q;
-    return '<tr><td>'+esc(g.name)+'<div class="mini">領 '+qtyText(g.qty,g)+' · 成本 '+money(g.cost)+'</div></td>'+
+    var perSetter=(!g.sub&&g.unit==='盒')?'<div class="mini">1盒=<input type="number" min="1" placeholder="36" style="width:48px;padding:2px" onchange="setGoodPer(\''+g.gid+'\',this.value)">包</div>':'';
+    return '<tr><td>'+esc(g.name)+'<div class="mini">領 '+qtyText(g.qty,g)+' · 成本 '+money(g.cost)+'</div>'+perSetter+'</td>'+
       '<td class="n" style="width:120px">'+
         '<select id="ru_'+g.gid+'" onchange="chgRetUnit(\''+g.gid+'\')" style="width:60px;display:inline-block;padding:6px 2px;font-size:12px">'+unitOpts(g,u)+'</select>'+
         '<input type="number" min="0" step="any" value="'+(shown||'')+'" id="rv_'+g.gid+'" placeholder="0" style="width:52px;display:inline-block;text-align:right;padding:6px 4px" oninput="setReturn(\''+g.gid+'\',this.value,this.parentNode.querySelector(\'select\').value)">'+
