@@ -2208,7 +2208,7 @@ function delAdjustment(id){
   renderStk();renderHostStock();showToast('已刪除調整');
 }
 function fmtQty(n){n=num(n);return String(Math.round(n*1000)/1000);}
-function shopStockList(){var a=lsGet(K.shopstock,[]);return Array.isArray(a)?a.slice().sort(function(x,y){return String(x.name).localeCompare(String(y.name),'zh-HK');}):[];}
+function shopStockList(){var a=lsGet(K.shopstock,[]);return Array.isArray(a)?a.slice().sort(function(x,y){var a=String(x.name),b=String(y.name);var ca=/^[\u4e00-\u9fff]/.test(a)?0:1,cb=/^[\u4e00-\u9fff]/.test(b)?0:1;return ca-cb||a.localeCompare(b,'zh-HK');}):[];}
 function saveShopStock(a){lsSet(K.shopstock,a);mergeShopCatalog(a);}
 function addShopStock(){
   var name=($('#ssName').value||'').trim();
