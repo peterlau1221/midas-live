@@ -2332,7 +2332,7 @@ function applyDeduction(s,skip){
       if(!l.net)return;
       var ex=null,fallback=null;
       shop.forEach(function(x){
-        if(String(x.name||'').trim()!==l.name)return;
+        var _n=String(x.name||'').trim().toLowerCase(),_l=String(l.name).toLowerCase();if(_n!==_l&&!(_l==='temporal force'&&_n.indexOf('temporal forces')>=0)&&!(_l==='brown dust 2'&&_n==='brown dust 2'))return;
         if((x.unit||'件')===l.unit)ex=x; else if(!fallback)fallback=x;
       });
       ex=ex||fallback;
