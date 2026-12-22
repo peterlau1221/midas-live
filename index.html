@@ -1580,7 +1580,7 @@ function renderAfter(){
     var q=num(S.returns[g.gid]);
     var u=RETUNIT[g.gid]||(cv.sub?cv.sub:(g.unit||'件'));
     var shown=(cv.sub&&u===cv.sub)?Math.round(q*num(cv.per)):(Math.round(q*1000)/1000);
-    var retHint=cv.sub?'<div class="mini">賣唔晒剩幾多'+esc(cv.sub)+'就填幾多'+esc(cv.sub)+'，唔使計小數（1'+esc(g.unit||'件')+'='+num(cv.per)+esc(cv.sub)+'，成本自動按'+esc(cv.sub)+'計）</div>':'';
+    var retHint=!cv.sub?'<div class="mini" style="color:#b26a00">⚠ 呢款未設定換算，暫時只可以按'+esc(g.unit||'件')+'填；請管理員喺⑤庫存補返 1'+esc(g.unit||'件')+'有幾多包</div>':cv.sub?'<div class="mini">賣唔晒剩幾多'+esc(cv.sub)+'就填幾多'+esc(cv.sub)+'，唔使計小數（1'+esc(g.unit||'件')+'='+num(cv.per)+esc(cv.sub)+'，成本自動按'+esc(cv.sub)+'計）</div>':'';
     var perSetter=(!cv.sub&&g.unit==='盒')?'<div class="mini">1盒=<input type="number" min="1" placeholder="36" style="width:48px;padding:2px" onchange="setGoodPer(\''+g.gid+'\',this.value)">包</div>':'';
     var dest=(S.returnDest&&S.returnDest[g.gid])||mode;
     var destSel='<div style="margin-top:4px"><select onchange="setReturnDest(\''+g.gid+'\',this.value)" style="padding:6px 4px;font-size:12px">'
@@ -2261,6 +2261,10 @@ function addShopStock(){
   if(!name){alert('請揀貨品全名');return;} var _lib=lsGet(K.goods,[]);var _ex=_lib.filter(function(x){return x.name.toLowerCase()===name.toLowerCase();})[0];if(!_ex){alert('請喺常用貨品揀全名，唔好打短名');return;} name=_ex.name;
   var unit=($('#ssUnit').value||'').trim()||'件';
   var cost=num($('#ssCost').value);var sub=(($('#ssSub')&&$('#ssSub').value)||'').trim();var per=Math.max(1,num(($('#ssPer')&&$('#ssPer').value)||1));
+  if((unit==='盒'||unit==='箱')&&!(sub&&per>1)){
+    alert('入庫存要列明換算：1'+unit+'有幾多'+(unit==='盒'?'包':'盒')+'？\n\n請填「小單位」同「1大單位＝幾多小單位（盒／箱必填）」（例：M6 1盒=36包、One Piece 1箱=12盒），主播攞貨／退貨先可以揀盒定包。');
+    return;
+  }
   var qty=num($('#ssQty').value)+(sub&&per>1?num(($('#ssQtySub')||{}).value)/per:0);
   qty=Math.round(qty*100000000)/100000000;
   if(qty<0){alert('數量唔可以係負數');return;}
@@ -2341,6 +2345,12 @@ function updShopStockQty(id,whole,rem){
     if(!x.sub){x.sub=cv.sub;x.per=cv.per;}
   });
   saveShopStock(a);renderStk();
+}
+function setShopConv(id,sub,per){
+  per=Math.round(num(per));if(!(sub&&per>1))return;
+  var a=shopStockList();
+  a.forEach(function(x){if(x.id===id){x.sub=sub;x.per=per;}});
+  saveShopStock(a);renderStk();showToast('已列明換算：1大單位='+per+sub);
 }
 function delShopStock(id){
   var a=shopStockList(),it=null;
@@ -2799,7 +2809,7 @@ function renderStk(){
     +'<div><label>＋小單位數量（例：幾包）</label><input type="number" id="ssQtySub" inputmode="numeric" step="1" min="0" value="0"></div>'
     +'<div style="flex:.7"><label>單位</label><input type="text" id="ssUnit" list="shopUnitList" value="件"></div>'
     +'<div><label>成本／每件（可選）</label><input type="number" id="ssCost" inputmode="decimal" step="0.01" min="0" placeholder="0"></div></div>'
-    +'<div class="row field"><div><label>小單位（可選）</label><input type="text" id="ssSub" placeholder="例：包／盒／件"></div><div><label>每大單位幾多小單位</label><input type="number" id="ssPer" min="1" placeholder="例：36"></div></div>'
+    +'<div class="row field"><div><label>小單位（盒／箱必填：包／盒）</label><input type="text" id="ssSub" placeholder="例：包／盒／件"></div><div><label>每大單位幾多小單位</label><input type="number" id="ssPer" min="1" placeholder="例：36"></div></div>'
     +'<button class="btn full" onclick="addShopStock()">＋ 加入鋪頭庫存</button>'
     +'<div class="sep"></div>'
     +'<div class="field"><label>批量入庫（貼上，一行一款）</label>'
@@ -2823,7 +2833,17 @@ function renderStk(){
         }else{
           qtyCell='<td class="n" style="width:84px"><input type="number" step="any" min="0" value="'+fmtQty(x.qty)+'" style="text-align:right'+(num(x.qty)<0?';color:#c0392b;font-weight:700':'')+'"  onchange="updShopStock(\''+x.id+'\',\'qty\',this.value)"></td>';
         }
-        return '<tr class="shoprow"><td style="min-width:130px"><input type="text" value="'+esc(x.name)+'" list="shopGoodsList" onchange="updShopStock(\''+x.id+'\',\'name\',this.value)"></td>'
+        var convCell;
+        if(x.sub&&num(x.per)>1){
+          convCell='<div class="mini">1'+esc(x.unit||'件')+'='+num(x.per)+esc(x.sub)+'</div>';
+        }else if(cv.sub&&num(cv.per)>1){
+          convCell='<div class="mini" style="color:#b26a00">⚠ 未列明換算（暫用 1'+esc(x.unit||'件')+'='+num(cv.per)+esc(cv.sub)+'）'
+            +' <button class="btn ghost sm" onclick="setShopConv(\''+x.id+'\',\''+esc(cv.sub)+'\','+num(cv.per)+')">補返</button></div>';
+        }else if(x.unit==='盒'||x.unit==='箱'){
+          convCell='<div class="mini" style="color:#c0392b">⚠ 未列明換算：1'+esc(x.unit)+'有幾多'+(x.unit==='盒'?'包':'盒')+'？'
+            +' <input type="number" min="2" placeholder="'+(x.unit==='盒'?'36':'12')+'" style="width:52px;padding:2px" onchange="setShopConv(\''+x.id+'\',\''+(x.unit==='盒'?'包':'盒')+'\',this.value)"></div>';
+        }else convCell='';
+        return '<tr class="shoprow"><td style="min-width:130px"><input type="text" value="'+esc(x.name)+'" list="shopGoodsList" onchange="updShopStock(\''+x.id+'\',\'name\',this.value)">'+convCell+'</td>'
           +qtyCell
           +'<td style="width:70px"><input type="text" value="'+esc(x.unit||'件')+'" list="shopUnitList" onchange="updShopStock(\''+x.id+'\',\'unit\',this.value)"></td>'
           +'<td class="n" style="width:96px"><input type="number" step="0.01" min="0" value="'+(num(x.cost)||'')+'" placeholder="0" style="text-align:right" onchange="updShopStock(\''+x.id+'\',\'cost\',this.value)"></td>'
