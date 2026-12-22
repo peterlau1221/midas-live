@@ -86,6 +86,11 @@ tr:last-child td{border-bottom:0}
 .tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .tblwrap table{min-width:520px}
 .invsub{font-size:13px;font-weight:800;margin:14px 0 4px}
+.hostlabel{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;color:#fff;font-weight:800;font-size:12.5px;line-height:1.7;white-space:nowrap}
+.hostdot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:0 0 auto;box-shadow:0 0 0 2px #fff,0 0 0 3px rgba(0,0,0,.18);vertical-align:-1px}
+.hostgroup{border-left:5px solid #999;border-radius:0 10px 10px 0;padding:8px 10px 4px;margin:12px 0}
+.hostgroup .invsub{margin-top:0}
+tr.hostrow td:first-child{border-left:5px solid #999}
 .invsub:first-child{margin-top:0}
 .shoprow input{padding:7px 6px;font-size:13.5px}
 
@@ -522,6 +527,43 @@ function canonHosts(list){
     var k=n.toLowerCase();if(seen[k])return;seen[k]=1;out.push(n);
   });
   return out;
+}
+/* 主播固定顏色（2026-12-22 Peter 哥要求）：持有貨按主播分色，名/行同色。
+   主色夠深配白字（對比足夠），soft 係淺底色配深字，淺/深背景都睇得清。 */
+var HOST_COLORS={
+  'eliza':{c:'#be185d',bg:'#fdf0f6',name:'桃紅'},
+  'vanness':{c:'#6d28d9',bg:'#f3eefd',name:'紫'},
+  'ling':{c:'#c2410c',bg:'#fdf1e7',name:'橙'},
+  '達':{c:'#0f766e',bg:'#e6f5f2',name:'青綠'},
+  'peter':{c:'#1d4ed8',bg:'#ebf0fd',name:'藍'},
+  'hardy':{c:'#15803d',bg:'#e9f7ee',name:'綠'},
+  'hin':{c:'#a16207',bg:'#faf3dd',name:'金黃'},
+  'heidi':{c:'#b91c1c',bg:'#fdeeee',name:'紅'},
+  '公司':{c:'#52525b',bg:'#f1f1f4',name:'灰'}
+};
+var HOST_COLOR_EXTRA=[
+  {c:'#0369a1',bg:'#e8f3fa',name:'天藍'},{c:'#86198f',bg:'#faecfb',name:'紫紅'},
+  {c:'#3f6212',bg:'#f0f7e3',name:'草綠'},{c:'#9a3412',bg:'#fbf0e8',name:'磚橙'},
+  {c:'#155e75',bg:'#e7f3f7',name:'深青'},{c:'#713f12',bg:'#f8f0e2',name:'啡'},
+  {c:'#374151',bg:'#eef0f3',name:'深灰'},{c:'#9d174d',bg:'#fceef4',name:'玫紅'}
+];
+function hostColor(name){
+  var n=canonHost(String(name||'').trim())||'公司';
+  var k=n.toLowerCase();
+  if(HOST_COLORS[k])return HOST_COLORS[k];
+  var h=0;for(var i=0;i<k.length;i++)h=(h*31+k.charCodeAt(i))>>>0;
+  return HOST_COLOR_EXTRA[h%HOST_COLOR_EXTRA.length];
+}
+function hostLabel(name){
+  var n=canonHost(String(name||'').trim());
+  if(!n)return '<span class="hostlabel" style="background:#52525b">未指定主播</span>';
+  var col=hostColor(n);
+  return '<span class="hostlabel" style="background:'+col.c+'"><span class="hostdot" style="background:#fff"></span>'+esc(n)+'</span>';
+}
+function hostLabels(list){
+  var hs=canonHosts(list||[]);
+  if(!hs.length)return hostLabel('');
+  return hs.map(hostLabel).join(' ');
 }
 function saveHostRoster(list){
   if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
@@ -1621,12 +1663,12 @@ function renderHostStock(){
   var mine=all.filter(function(x){return S.hosts.some(function(h){return normName(h)===normName(x.owner);})&&num(x.qty)>0.0001;});
   var comp=sbIsAdmin() ? all.filter(function(x){return x.owner==='公司'&&num(x.qty)>0.0001;}) : [];
   if(!mine.length&&!comp.length){el.style.display='none';el.innerHTML='';return;}
-  function block(title,list){
+  function block(title,list,owner){
     if(!list.length)return '';
     var rows=list.map(function(x){
       var u=(x.sub&&num(x.per)>1)?x.sub:(x.unit||'件');
       var shown=(x.sub&&u===x.sub)?Math.round(num(x.qty)*num(x.per)*1000)/1000:num(x.qty);
-      return '<tr><td><b>'+esc(x.name)+'</b><div class="mini">'+money(x.cost)+'/'+esc(x.unit||'件')+
+      return '<tr class="hostrow" style="background:'+hostColor(owner).bg+'"><td style="border-left-color:'+hostColor(owner).c+'"><b>'+esc(x.name)+'</b><div class="mini">'+money(x.cost)+'/'+esc(x.unit||'件')+
         (x.from?'　來自 '+esc(x.from):'')+'<br>庫存 '+qtyText(x.qty,x)
         +(x._adjDelta?'（管理員已調整 '+(x._adjDelta>0?'+':'')+fmtQty(x._adjDelta)+' '+esc(x.unit||'件')+'）':'')+(x._snapshot?'（管理員存貨記錄）':'')
         +'</div></td>'+
@@ -1636,14 +1678,15 @@ function renderHostStock(){
         '</td>'+
         '<td class="n" style="width:52px"><button class="btn sm" onclick="takeHostStock(\''+x.id+'\')">領入</button></td></tr>';
     }).join('');
-    return '<h2 style="margin-top:8px">'+title+' <span class="pill">'+list.length+' 款</span></h2>'+
-      '<table>'+rows+'</table>';
+    return '<div class="hostgroup" style="border-left-color:'+hostColor(owner).c+';background:'+hostColor(owner).bg+'">'
+      +'<h2 style="margin-top:2px">'+title+' <span class="pill">'+list.length+' 款</span></h2>'
+      +'<table>'+rows+'</table></div>';
   }
   el.style.display='block';
   var mineHtml='';
   S.hosts.forEach(function(h){
     var list=mine.filter(function(x){return normName(x.owner)===normName(h);});
-    if(list.length)mineHtml+=block('① '+h+' 而家持有存貨（必須帶入本場）',list);
+    if(list.length)mineHtml+=block('① '+hostLabel(h)+' 而家持有存貨（必須帶入本場）',list,h);
   });
   el.innerHTML='<div class="card" style="background:#fff8ec;border:1px solid #ecd9ae">'+
     '<h2>你而家持有存貨</h2>'+
@@ -1651,7 +1694,7 @@ function renderHostStock(){
       '<button class="btn gold full" onclick="bringAllHostStock()">＋ 帶入全部存貨（'+mine.length+' 款）</button>'
       :'<p class="hint" style="margin-top:0">直播主手上冇存貨，可以直接攞新貨。</p>')+
     mineHtml+
-    block('② 公司庫存（未發出，可領用）',comp)+
+    block('② '+hostLabel('公司')+' 公司庫存（未發出，可領用）',comp,'公司')+
     '</div>';
 }
 function chgHostUnit(id){
@@ -2603,11 +2646,11 @@ function printAllStock(){
       if(a==='公司')return 1;if(b==='公司')return -1;return a.localeCompare(b);
     }).forEach(function(o){
       var rows=owners[o],val=rows.reduce(function(a,x){return a+num(x.qty)*num(x.cost);},0);
-      html+='<div class="ptot" style="font-weight:800"><span>'+esc(o==='公司'?'公司／鋪頭退回':o)
-        +'（'+rows.length+' 款）</span><span>'+money(val)+'</span></div>'
+      html+='<div class="ptot" style="font-weight:800;border-left:5px solid '+hostColor(o).c+';background:'+hostColor(o).bg+';padding-left:8px"><span>'+hostLabel(o==='公司'?'公司':o)
+        +' '+esc(o==='公司'?'公司／鋪頭退回':'')+'（'+rows.length+' 款）</span><span>'+money(val)+'</span></div>'
         +'<table><tr><th>貨品</th><th '+R+'>數量</th><th '+R+'>成本／件</th><th '+R+'>總值</th><th>來源</th></tr>'
         +rows.map(function(x){
-          return '<tr><td>'+esc(x.name)+'</td><td '+R+'>'+qtyText(x.qty,x)
+          return '<tr style="background:'+hostColor(o).bg+'"><td style="border-left:5px solid '+hostColor(o).c+'">'+esc(x.name)+'</td><td '+R+'>'+qtyText(x.qty,x)
             +'</td><td '+R+'>'+money(x.cost)+'</td><td '+R+'>'+money(num(x.qty)*num(x.cost))
             +'</td><td>'+esc(x.from||'—')+'</td></tr>';
         }).join('')+'</table>';
@@ -2630,8 +2673,7 @@ function printAllStock(){
       +'<table><tr><th>主播／場次</th><th>貨品</th><th '+R+'>領出數量</th><th '+R+'>成本</th></tr>'
       +pendingRows.map(function(r){
         var d=r.d,g=r.g;
-        var who=(d.hosts&&d.hosts.length)?canonHosts(d.hosts).join('、'):'未指定主播';
-        return '<tr><td>'+esc(who)+'（'+esc(d.date||'')+' '+esc(d.title||'未命名場次')+'）</td>'
+        return '<tr><td>'+hostLabels(d.hosts)+'（'+esc(d.date||'')+' '+esc(d.title||'未命名場次')+'）</td>'
           +'<td>'+esc(g.name)+'</td><td '+R+'>'+qtyText(g.qty,g)
           +'</td><td '+R+'>'+money(num(g.qty)*num(g.cost))+'</td></tr>';
       }).join('')+'</table>';
@@ -2647,7 +2689,7 @@ function rosterCardHtml(){
     +'<p class="hint" style="margin-top:0">主播喺①備貨撳名就揀到，唔使打字打錯。加減名之後即時同步畀所有主播。</p>';
   if(roster.length){
     h+='<div class="tags" style="margin:0 0 10px">'+roster.map(function(n,i){
-      return '<span class="tag">'+esc(n)+' <button class="tagx" title="移除" onclick="delRosterHost('+i+')">×</button></span>';
+      return '<span class="tag" style="background:'+hostColor(n).c+';color:#fff"><span class="hostdot" style="background:#fff"></span>'+esc(n)+' <button class="tagx" title="移除" onclick="delRosterHost('+i+')">×</button></span>';
     }).join('')+'</div>';
   }else h+='<div class="empty">名單係空</div>';
   h+='<div class="row field" style="margin-bottom:0">'
@@ -2883,10 +2925,11 @@ function renderStk(){
     html+=ownerNames.map(function(o){
       var rows=owners[o],val=rows.reduce(function(a,x){return a+num(x.qty)*num(x.cost);},0);
       var title=o==='公司'?'公司／鋪頭退回':o;
-      return '<div class="invsub">'+esc(title)+' <span class="pill">'+rows.length+' 款 · '+money(val)+'</span></div>'
+      return '<div class="hostgroup" style="border-left-color:'+hostColor(o).c+';background:'+hostColor(o).bg+'">'
+        +'<div class="invsub">'+hostLabel(o)+' '+esc(o==='公司'?'公司／鋪頭退回':'')+' <span class="pill">'+rows.length+' 款 · '+money(val)+'</span></div>'
         +'<div class="tblwrap"><table><tr><th>貨品</th><th class="n">數量（有效）</th><th class="n">成本／件</th><th class="n">總值</th><th>來源</th><th></th></tr>'
         +rows.map(function(x){
-          return '<tr><td><b>'+esc(x.name)+'</b>'
+          return '<tr class="hostrow" style="background:#fff"><td style="border-left-color:'+hostColor(o).c+'"><b>'+esc(x.name)+'</b>'
             +(x._adjDelta?'<div class="mini">原始 '+qtyText(x._rawQty,x)+'，管理員調整 '+(x._adjDelta>0?'+':'')+qtyText(x._adjDelta,x)+'</div>':'')
             +'</td>'
             +'<td class="n"'+(num(x.qty)<0?' style="color:#c0392b;font-weight:700"':'')+'>'+qtyText(x.qty,x)+'</td>'
@@ -2894,7 +2937,7 @@ function renderStk(){
             +'<td class="n">'+money(num(x.qty)*num(x.cost))+'</td>'
             +'<td class="mini">'+esc(x.from||'—')+'</td>'
             +'<td class="n" style="width:58px"><button class="btn ghost sm" onclick="adjustHolding(\''+x.id+'\')">調整</button></td></tr>';
-        }).join('')+'</table></div>';
+        }).join('')+'</table></div></div>';
     }).join('');
   }
   html+='</div>';
@@ -2908,7 +2951,7 @@ function renderStk(){
     html+='<div class="tblwrap"><table><tr><th>主播／貨品</th><th class="n">調整</th><th>備註／時間</th><th></th></tr>'
       +adjs.slice().reverse().map(function(adj){
         var alive=rawAll.some(function(x){return adjMatchesEntry(adj,x);});
-        return '<tr><td><b>'+esc(canonHost(adj.owner||'公司'))+'</b> · '+esc(adj.name)
+        return '<tr><td>'+hostLabel(adj.owner||'公司')+' · <b>'+esc(adj.name)+'</b>'
           +(alive?'':'<div class="mini">已失效（存貨已帶入／移除）</div>')+'</td>'
           +'<td class="n">'+(num(adj.deltaQty)>0?'+':'')+fmtQty(adj.deltaQty)+' '+esc(adj.unit||'件')+'</td>'
           +'<td class="mini">'+esc(adj.note||'—')+'<br>'+esc(String(adj.at||'').slice(0,16).replace('T',' '))+'</td>'
@@ -2924,8 +2967,7 @@ function renderStk(){
     html+='<div class="tblwrap"><table><tr><th>主播／場次</th><th>貨品</th><th class="n">領出數量</th><th class="n">成本</th></tr>'
       +pendingRows.map(function(r){
         var d=r.d,g=r.g;
-        var who=(d.hosts&&d.hosts.length)?canonHosts(d.hosts).join('、'):'未指定主播';
-        return '<tr><td><b>'+esc(who)+'</b><div class="mini">'+esc(d.date||'')+' '+esc(d.title||'未命名場次')+'</div></td>'
+        return '<tr><td>'+hostLabels(d.hosts)+'<div class="mini">'+esc(d.date||'')+' '+esc(d.title||'未命名場次')+'</div></td>'
           +'<td>'+esc(g.name)+'</td>'
           +'<td class="n">'+qtyText(g.qty,g)+'</td>'
           +'<td class="n">'+money(num(g.qty)*num(g.cost))+'</td></tr>';
@@ -3013,7 +3055,7 @@ function renderSum(){
     hs='<div class="tot sub"><span>（未指定直播主）</span><b>—</b></div>';
   }else{
     S.hosts.forEach(function(n){
-      hs+='<div class="tot sub"><span>↳ '+esc(n)+(c.nHost>1?'（'+c.nHost+'人平分）':'')+'</span><b>'+money(c.perHost)+'</b></div>';
+      hs+='<div class="tot sub"><span>↳ '+hostLabel(n)+(c.nHost>1?'（'+c.nHost+'人平分）':'')+'</span><b>'+money(c.perHost)+'</b></div>';
     });
   }
   $('#hostSplit').innerHTML=hs;
@@ -3288,7 +3330,7 @@ function renderCoHostDrafts(){
     var goods=Array.isArray(e.goods)?e.goods:[],cost=0,pcs=0;
     goods.forEach(function(g){cost+=num(g.cost)*num(g.qty);pcs+=num(g.qty);});
     var h='<div style="border:1px solid var(--line);border-radius:9px;padding:10px 11px;margin-bottom:10px">'
-      +'<b>'+esc(e.hosts.join('、'))+'</b> <span class="pill">只讀</span>'
+      +hostLabels(e.hosts)+' <span class="pill">只讀</span>'
       +'<div class="mini">'+esc(e.date||'')+(e.time?' '+esc(e.time):'')+' · '+esc(e.title||'（未命名場次）')+'</div>'
       +'<div class="mini">登記主播：'+esc(e.ownerEmail||'—')+'</div>';
     if(!goods.length)h+='<div class="mini" style="margin-top:6px">未領貨</div>';
@@ -3323,7 +3365,7 @@ function renderAdminDrafts(){
     var upd=dr.updatedAt||x.rowSavedAt||'';
     var updTxt=upd?upd.slice(5,10)+' '+upd.slice(11,16):'—';
     var open=!!ADMIN_DRAFT_OPEN[idx];
-    h+='<tr><td><b>'+esc((dr.hosts&&dr.hosts.length)?canonHosts(dr.hosts).join('、'):'未指定主播')+'</b>'
+    h+='<tr><td>'+hostLabels(dr.hosts)
       +'<div class="mini">'+esc(dr.date||'')+(dr.time?' '+esc(dr.time):'')+' · '+esc(dr.title||'（未命名場次）')+'</div>'
       +'<div class="mini">'+esc(x.ownerEmail||('戶口 '+x.ownerId))+'</div></td>'
       +'<td class="n">'+goods.length+' 款<div class="mini">'+fmtQty(pcs)+' 件</div></td>'
@@ -3383,11 +3425,10 @@ function renderRec(){
   var rh='<tr><th>日期 / 場次</th><th class="n">營業額</th><th class="n">淨利</th><th class="n">主播/助手</th><th class="n"></th></tr>';
   ss.forEach(function(s,idx){
     var t=s.totals||{};
-    var hp=Array.isArray(s.hosts)?s.hosts.join('、'):'—';
     rh+='<tr><td><b>'+esc(s.date||'')+'</b> <span class="mini">'+esc(s.platform||'')+'</span>'+
         '<div class="mini">'+esc(s.title||'（未命名場次）')+'</div></td>'+
         '<td class="n">'+money(t.rev)+'</td><td class="n">'+money(t.net)+'</td>'+
-        '<td class="n mini">'+esc(hp)+(s.hasMod?'<br>＋'+esc(s.moderator||'助手'):'')+'</td>'+
+        '<td class="n">'+hostLabels(s.hosts)+(s.hasMod?'<br><span class="mini">＋'+esc(s.moderator||'助手')+'</span>':'')+'</td>'+
         '<td class="n" style="width:46px"><button class="btn sm line" onclick="openRec('+idx+')">🖨</button></td></tr>';
   });
   $('#recTbl').innerHTML=ss.length?rh:'<tr><td class="empty">未有記錄</td></tr>';
@@ -3423,7 +3464,7 @@ function renderRecDetail(ss){
   el.innerHTML='<div class="card sheetcard">'+
     '<h2>'+esc(rec.title||'未命名場次')+' <span class="pill">'+esc(rec.date)+(rec.time?' '+esc(rec.time):'')+'</span></h2>'+
     '<div class="tot"><span>平台</span><b>'+esc(rec.platform||'—')+'</b></div>'+
-    '<div class="tot"><span>直播主</span><b>'+esc((rec.hosts||[]).join('、')||'—')+'</b></div>'+
+    '<div class="tot"><span>直播主</span><span>'+hostLabels(rec.hosts)+'</span></div>'+
     '<div class="tot"><span>銷售總額</span><b>'+money(c.rev)+'</b></div>'+
     '<div class="tot"><span>貨品成本'+(c.lateN?'（含補貨 '+c.lateN+' 項 '+money(c.costLate)+'）':'')+'</span><b>'+money(c.costIn)+'</b></div>'+
     (((rec.after&&rec.after!=='none')||rec.hasReturn)?'<div class="tot sub"><span>＋ '+(rec.after==='carry'?'結轉主播存貨（留待下次賣）':'退回公司')+'（'+c.unsoldPcs+' 件）</span><b>-'+money(c.unsoldCost)+'</b></div>':'')+
