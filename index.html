@@ -1422,16 +1422,24 @@ function unitOpts(g,cur){g=convOf(g);
   var u=g.unit||'件';
   var o='<option value="'+esc(u)+'"'+(cur===u?' selected':'')+'>'+esc(u)+'</option>';
   if(g.sub&&num(g.per)>1)o+='<option value="'+esc(g.sub)+'"'+(cur===g.sub?' selected':'')+'>'+esc(g.sub)+'</option>';
+  if(g.sub2&&num(g.per2)>1)o+='<option value="'+esc(g.sub2)+'"'+(cur===g.sub2?' selected':'')+'>'+esc(g.sub2)+'</option>';
   return o;
 }
 function toBig(v,u,g){g=convOf(g);
+  if(g.sub2&&u===g.sub2&&num(g.per)>1&&num(g.per2)>1)return num(v)/(num(g.per)*num(g.per2));
   if(g.sub&&u===g.sub&&num(g.per)>1)return num(v)/num(g.per);
   return num(v);
 }
 /* 每款產品換算：優先用已設定 sub/per，冇設定先按已知產品推斷（唔假設全部36） */
 function convOf(g){g=Object.assign({},g||{});
+  /* 兩層換算：sub/per = 大單位→中單位（如箱→盒），sub2/per2 = 中單位→細單位（如盒→包） */
+  if(/riftbound/i.test(g.name||'')&&g.unit==='箱'){
+    if(!(g.sub&&num(g.per)>1)){g.sub='盒';g.per=6;}
+    if(!(g.sub2&&num(g.per2)>1)){g.sub2='包';g.per2=24;}
+  }
   if(!(g.sub&&num(g.per)>1)){
     if(/mini-tin|mini tin/i.test(g.name||'')&&g.unit==='盒'){g.sub='件';g.per=10;}
+    else if(/temporal force/i.test(g.name||'')&&g.unit==='件'){g.sub='包';g.per=36;}
     else if(/bundle|temporal force/i.test(g.name||'')&&(!g.unit||g.unit==='盒')){g.sub='包';g.per=36;}
     else if(/one piece|op-|eb-/i.test(g.name||'')&&g.unit==='箱'){g.sub='盒';g.per=12;}
     else{g.sub='';g.per=1;}
@@ -1440,6 +1448,15 @@ function convOf(g){g=Object.assign({},g||{});
 }
 /* 數量顯示唔用小數：有換算就「6盒29包」，冇換算就整數/原數 */
 function qtyText(big,g){g=convOf(g);big=num(big);var u=g.unit||'件';
+  if(/mini-tin|mini tin/i.test(g.name||'')&&u==='件')return fmtQty(big,'Tin');
+  if(g.sub&&num(g.per)>1&&g.sub2&&num(g.per2)>1){
+    if(big<0)return '-'+qtyText(-big,g);
+    var tot2=Math.round(big*num(g.per)*num(g.per2));
+    var boxes=Math.floor(tot2/num(g.per2)),packs=tot2-boxes*num(g.per2);
+    if(boxes&&packs)return boxes+g.sub+packs+g.sub2;
+    if(boxes)return boxes+g.sub;
+    return packs+g.sub2;
+  }
   if(g.sub&&num(g.per)>1){
     var total=Math.round(big*num(g.per));
     var whole=Math.floor(total/num(g.per)),rem=total-whole*num(g.per);
@@ -2835,7 +2852,7 @@ function renderStk(){
         }
         var convCell;
         if(x.sub&&num(x.per)>1){
-          convCell='<div class="mini">1'+esc(x.unit||'件')+'='+num(x.per)+esc(x.sub)+'</div>';
+          convCell='<div class="mini">1'+esc(x.unit||'件')+'='+num(x.per)+esc(x.sub)+(x.sub2&&num(x.per2)>1?'，1'+esc(x.sub)+'='+num(x.per2)+esc(x.sub2):'')+'</div>';
         }else if(cv.sub&&num(cv.per)>1){
           convCell='<div class="mini" style="color:#b26a00">⚠ 未列明換算（暫用 1'+esc(x.unit||'件')+'='+num(cv.per)+esc(cv.sub)+'）'
             +' <button class="btn ghost sm" onclick="setShopConv(\''+x.id+'\',\''+esc(cv.sub)+'\','+num(cv.per)+')">補返</button></div>';
@@ -2870,7 +2887,7 @@ function renderStk(){
         +'<div class="tblwrap"><table><tr><th>貨品</th><th class="n">數量（有效）</th><th class="n">成本／件</th><th class="n">總值</th><th>來源</th><th></th></tr>'
         +rows.map(function(x){
           return '<tr><td><b>'+esc(x.name)+'</b>'
-            +(x._adjDelta?'<div class="mini">原始 '+fmtQty(x._rawQty)+'，管理員調整 '+(x._adjDelta>0?'+':'')+fmtQty(x._adjDelta)+'</div>':'')
+            +(x._adjDelta?'<div class="mini">原始 '+qtyText(x._rawQty,x)+'，管理員調整 '+(x._adjDelta>0?'+':'')+qtyText(x._adjDelta,x)+'</div>':'')
             +'</td>'
             +'<td class="n"'+(num(x.qty)<0?' style="color:#c0392b;font-weight:700"':'')+'>'+qtyText(x.qty,x)+'</td>'
             +'<td class="n">'+money(x.cost)+'</td>'
