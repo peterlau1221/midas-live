@@ -2063,7 +2063,8 @@ function mergeCompanyReturns(){
   sbPushShopStock(true);sbPush();
 }
 function rawStockList(){
-  return lsGet(K.stock,[]).map(function(x){
+  var a=lsGet(K.stock,[]);if(!Array.isArray(a))a=[];
+  return a.map(function(x){
     if(!x.owner)x.owner=x.host||'公司';
     return x;
   });
@@ -2289,7 +2290,8 @@ function processCarrySettlements(){
   if(!Array.isArray(meta.carryProcessed))meta.carryProcessed=[];
   var done={};meta.carryProcessed.forEach(function(k){done[k]=1;});
   var adjs=stockAdjustments(),changed=false,spent={};
-  lsGet(K.sessions,[]).forEach(function(sess){
+  var _sess=lsGet(K.sessions,[]);if(!Array.isArray(_sess))_sess=[];
+  _sess.forEach(function(sess){
     var skey=sessRawKey(sess);
     var detected=detectCarryGoods(sess);
     var effHosts=(effectiveSessions([sess])[0].hosts||[]);
@@ -2894,10 +2896,31 @@ function addAccountHost(){
   if(!String(em).trim()){showToast('請填戶口電郵');return;}
   applyAccountHost(em,host);
 }
+function stkSafeHtml(fn,label){
+  try{return fn();}catch(e){
+    return '<div class="card"><h2>'+esc(label)+'</h2><p class="hint" style="color:#c0392b">呢部分顯示出錯，庫存資料冇唔見。錯誤：'+esc(e&&e.message||e)+'</p></div>';
+  }
+}
 function renderStk(){
   var el=$('#p-stock'); if(!el)return;
   if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email))){el.innerHTML='';return;}
-  mergeCompanyReturns();processCarrySettlements();sbMaybePublishHoldings();sbMaybePublishReserved();sbMaybePublishDraftSnapshot();
+  try{renderStkInner();}
+  catch(e){
+    /* 任何一部分出錯都唔好成頁空白：至少顯示鋪頭庫存清單 + 錯誤，方便截圖跟進 */
+    var shop=[];try{shop=shopStockList();}catch(e2){}
+    var val=shop.reduce(function(a,x){return a+num(x.qty)*num(x.cost);},0);
+    el.innerHTML='<div class="card"><h2>鋪頭庫存 <span class="pill">'+shop.length+' 款 · '+money(val)+'</span></h2>'
+      +'<p class="hint" style="color:#c0392b">庫存頁有一部分顯示出錯，資料冇唔見，請截圖畀管理員跟進。錯誤：'+esc(e&&e.message||e)+'</p>'
+      +(shop.length?'<div class="tblwrap"><table><tr><th>貨品</th><th class="n">數量</th><th class="n">總值</th></tr>'
+        +shop.map(function(x){return '<tr><td><b>'+esc(x.name)+'</b></td><td class="n">'+qtyText(x.qty,x)+'</td><td class="n">'+money(num(x.qty)*num(x.cost))+'</td></tr>';}).join('')
+        +'</table></div>':'<div class="empty">未讀到鋪頭庫存清單</div>')
+      +'</div>';
+  }
+}
+function renderStkInner(){
+  var el=$('#p-stock'); if(!el)return;
+  [mergeCompanyReturns,processCarrySettlements,sbMaybePublishHoldings,sbMaybePublishReserved,sbMaybePublishDraftSnapshot]
+    .forEach(function(fn){try{fn();}catch(e){}});
   var shop=shopStockList();
   var all=stockList().filter(function(x){return Math.abs(num(x.qty))>0.0001&&(x.owner||'公司')!=='公司';});
   var drafts=(typeof SP!=='undefined'&&Array.isArray(SP))?SP:[];
@@ -2935,9 +2958,9 @@ function renderStk(){
     +'</div>'
     +'<p class="hint">鋪頭庫存係管理員人手維護嘅剩餘基數；主播持有來自結轉／退回記錄；未結算領出係進行中場次已領嘅貨。結算場次經管理員確認後會自動扣減鋪頭庫存（見下面「自動扣減」）；入貨後記得更新鋪頭庫存。</p></div>';
 
-  html+=rosterCardHtml();
-  html+=accountHostsCardHtml();
-  html+=deductCardHtml(shop);
+  html+=stkSafeHtml(rosterCardHtml,'主播名單');
+  html+=stkSafeHtml(accountHostsCardHtml,'戶口對應主播');
+  html+=stkSafeHtml(function(){return deductCardHtml(shop);},'自動扣減');
 
   /* 按貨品彙總表 */
   var names=Object.keys(byName).sort();
