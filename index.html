@@ -657,7 +657,7 @@ function sessionOverrides(){var a=null;try{a=JSON.parse(localStorage.getItem(SB_
 function effectiveSessions(list){
   var ovs=sessionOverrides();
   var map={};ovs.forEach(function(o){if(o&&o.key)map[o.key]=o;});
-  return (list||[]).map(function(sess){
+  return (Array.isArray(list)?list:[]).filter(function(sess){return sess&&typeof sess==='object';}).map(function(sess){
     var o=map[sbSessKey(sess)];
     var hosts=canonHosts(o&&Array.isArray(o.hosts)?o.hosts:sess.hosts);
     var changed=!!o||JSON.stringify(hosts)!==JSON.stringify(sess.hosts||[]);
@@ -817,7 +817,7 @@ function sbSyncStatus(state){
 window.addEventListener('offline',function(){if(SB_AUTH)sbSyncStatus('err');});
 window.addEventListener('online',function(){if(SB_AUTH&&localStorage.getItem('seen_v1_0')!=='1'){localStorage.setItem('seen_v1_0','1');setTimeout(function(){alert('v1.0 更新：退貨揀包、全名揀貨、PDF報告、庫存排序');},500);}
 if(SB_AUTH){sbPush();sbPushShopStock();}});
-function sbSessKey(s){return [s.date||'',s.time||'',(s.hosts||[]).join(','),s.savedAt||''].join('|');}
+function sbSessKey(s){s=(s&&typeof s==='object')?s:{};return [s.date||'',s.time||'',(Array.isArray(s.hosts)?s.hosts:[]).join(','),s.savedAt||''].join('|');}
 /* 鋪頭貨品目錄入常用貨品：按名合併，鋪頭成本/單位為準；用戶自己加嘅貨唔會被刪 */
 function mergeShopCatalog(items){
   if(!Array.isArray(items))return;
@@ -1313,11 +1313,11 @@ function knownHosts(){
   function add(n){n=canonHost(n);var k=n.toLowerCase();if(n&&n!=='公司'&&!seen[k]){seen[k]=1;out.push(n);}}
   hostRoster().forEach(add);
   (lsGet(K.hosts,[])||[]).forEach(add);
-  (lsGet(K.sessions,[])||[]).forEach(function(r){(r.hosts||[]).forEach(add);add(r.moderator);});
-  if(typeof SP!=='undefined')SP.forEach(function(r){(r.hosts||[]).forEach(add);add(r.moderator);});
-  (lsGet(K.stock,[])||[]).forEach(function(it){add(it.owner||it.host);});
+  (Array.isArray(lsGet(K.sessions,[]))?lsGet(K.sessions,[]):[]).forEach(function(r){if(!r||typeof r!=='object')return;(Array.isArray(r.hosts)?r.hosts:[]).forEach(add);add(r.moderator);});
+  if(typeof SP!=='undefined'&&Array.isArray(SP))SP.forEach(function(r){if(!r||typeof r!=='object')return;(Array.isArray(r.hosts)?r.hosts:[]).forEach(add);add(r.moderator);});
+  (Array.isArray(lsGet(K.stock,[]))?lsGet(K.stock,[]):[]).forEach(function(it){if(it&&typeof it==='object')add(it.owner||it.host);});
   var snapH=[];try{snapH=JSON.parse(localStorage.getItem(SB_HOLD_KEY)||'[]');}catch(e){}
-  (Array.isArray(snapH)?snapH:[]).forEach(function(it){add(it.owner);});
+  (Array.isArray(snapH)?snapH:[]).forEach(function(it){if(it&&typeof it==='object')add(it.owner);});
   return out.sort(function(a,b){return a.localeCompare(b,'zh-Hant');});
 }
 function refreshHostList(){
@@ -2064,7 +2064,7 @@ function mergeCompanyReturns(){
 }
 function rawStockList(){
   var a=lsGet(K.stock,[]);if(!Array.isArray(a))a=[];
-  return a.map(function(x){
+  return a.filter(function(x){return x&&typeof x==='object';}).map(function(x){
     if(!x.owner)x.owner=x.host||'公司';
     return x;
   });
@@ -2292,6 +2292,7 @@ function processCarrySettlements(){
   var adjs=stockAdjustments(),changed=false,spent={};
   var _sess=lsGet(K.sessions,[]);if(!Array.isArray(_sess))_sess=[];
   _sess.forEach(function(sess){
+    if(!sess||typeof sess!=='object')return;
     var skey=sessRawKey(sess);
     var detected=detectCarryGoods(sess);
     var effHosts=(effectiveSessions([sess])[0].hosts||[]);
@@ -2584,8 +2585,9 @@ function pendingDeductions(){
   var m=shopMeta();
   if(!m.baselineAt)return [];
   var applied={};m.applied.forEach(function(k){applied[k]=1;});
-  return effectiveSessions(lsGet(K.sessions,[]).filter(function(s){
-    return s.savedAt&&s.savedAt>m.baselineAt&&!applied[sessRawKey(s)];
+  var _all=lsGet(K.sessions,[]);if(!Array.isArray(_all))_all=[];
+  return effectiveSessions(_all.filter(function(s){
+    return s&&typeof s==='object'&&s.savedAt&&s.savedAt>m.baselineAt&&!applied[sessRawKey(s)];
   })).sort(function(a,b){return String(a.savedAt).localeCompare(String(b.savedAt));});
 }
 function enableAutoDeduct(){
@@ -2713,7 +2715,9 @@ function printAllStock(){
   all.forEach(function(x){var b=bucket(x.name);b.host+=num(x.qty);b.units[x.unit||'件']=1;if(!b.sample)b.sample=x;});
   var pendingRows=[];
   drafts.forEach(function(d){
-    (d.goods||[]).forEach(function(g){
+    if(!d||typeof d!=='object')return;
+    (Array.isArray(d.goods)?d.goods:[]).forEach(function(g){
+      if(!g||typeof g!=='object')return;
       if(num(g.qty)<=0)return;
       var b=bucket(g.name);b.pending+=num(g.qty);b.units[g.unit||'件']=1;
       pendingRows.push({draft:d,g:g});
