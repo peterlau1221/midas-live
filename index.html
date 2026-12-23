@@ -2395,7 +2395,10 @@ function shopStockList(){var a=lsGet(K.shopstock,[]);return Array.isArray(a)?a.s
 function saveShopStock(a){lsSet(K.shopstock,a);mergeShopCatalog(a);}
 function addShopStock(){
   var name=($('#ssName').value||'').trim();
-  if(!name){alert('請揀貨品全名');return;} var _lib=lsGet(K.goods,[]);var _ex=_lib.filter(function(x){return x.name.toLowerCase()===name.toLowerCase();})[0];if(!_ex){alert('請喺常用貨品揀全名，唔好打短名');return;} name=_ex.name;
+  if(!name){alert('請填貨品全名');return;}
+  var _lib=lsGet(K.goods,[]);var _ex=_lib.filter(function(x){return String(x.name||'').toLowerCase()===name.toLowerCase();})[0];
+  if(_ex)name=_ex.name;
+  else if(!confirm('「'+name+'」係新貨，常用貨品未有。\n\n確認用呢個全名加入鋪頭庫存？加入後主播可以揀呢個全名攞貨。\n\n如果打錯字／係短名，請撳取消改返。'))return;
   var unit=($('#ssUnit').value||'').trim()||'件';
   var cost=num($('#ssCost').value);var sub=(($('#ssSub')&&$('#ssSub').value)||'').trim();var per=Math.max(1,num(($('#ssPer')&&$('#ssPer').value)||1));
   if((unit==='盒'||unit==='箱')&&!(sub&&per>1)){
@@ -2944,7 +2947,7 @@ function renderStk(){
   html+='<div class="card"><h2>鋪頭庫存 <span class="pill">'+shop.length+' 款 · '+money(shopVal)+'</span></h2>'
     +'<datalist id="shopGoodsList">'+Object.keys(dlNames).sort().map(function(n){return '<option value="'+esc(n)+'">';}).join('')+'</datalist>'
     +'<datalist id="shopUnitList">'+UNITS.map(function(u){return '<option value="'+esc(u)+'">';}).join('')+'</datalist>'
-    +'<div class="field"><label>貨品名稱</label><input type="text" id="ssName" list="shopGoodsList" autocomplete="off" placeholder="例：One Piece OP-05"></div>'
+    +'<div class="field"><label>貨品名稱（新貨直接打全名，舊貨揀返）</label><input type="text" id="ssName" list="shopGoodsList" autocomplete="off" placeholder="新貨例：打完整貨品名；舊貨喺清單揀"></div>'
     +'<div class="row field"><div><label>數量（大單位，例：幾盒）</label><input type="number" id="ssQty" inputmode="numeric" step="1" min="0" value="0"></div>'
     +'<div><label>＋小單位數量（例：幾包）</label><input type="number" id="ssQtySub" inputmode="numeric" step="1" min="0" value="0"></div>'
     +'<div style="flex:.7"><label>單位</label><input type="text" id="ssUnit" list="shopUnitList" value="件"></div>'
