@@ -174,7 +174,7 @@ tr.hostrow td:first-child{border-left:5px solid #999}
   <section id="p-open">
     <div id="sessCard"></div>
     <div class="card">
-      <h2>場次資料</h2>
+      <h2>今場直播資料（直接填，唔使新增）</h2>
       <div class="row field">
         <div><label>日期</label><input type="date" id="fDate" onchange="upd('date',this.value)"></div>
         <div><label>開播時間</label><input type="time" id="fTime" onchange="upd('time',this.value)"></div>
@@ -1114,7 +1114,23 @@ function saveRegistration(){
   if(typeof sbPush==='function')sbPush();
   showToast('已確定登記 ✓ 管理員睇到');
 }
+function isBlankDraft(d){
+  return !(d&&Array.isArray(d.goods)&&d.goods.length)&&!num(d&&d.revenue)&&!String((d&&d.title)||'').trim();
+}
 function newSession(){
+  /* 防重複登記：已經有一場空白新場次就用返嗰場，唔好再加一場空嘅 */
+  var blank=null;SP.forEach(function(x){if(!blank&&isBlankDraft(x))blank=x;});
+  if(blank){
+    S=blank;renderAll();show('open');
+    showToast('已經有一場新場次，唔使再加，直接填下面就得');
+    $('#fTitle').focus();
+    return S;
+  }
+  if(!(S.goods&&S.goods.length)&&!num(S.revenue)){
+    if(!confirm('呢場未加貨。\n\n如果係你自己開播，撳「取消」返去填下面就得，唔使加新場，唔好重複登記。\n\n真係要同時間開多一場畀另一位主播，先撳「確定」。')){
+      show('open');$('#fTitle').focus();return S;
+    }
+  }
   var n=newDraft();SP.push(n);S=n;saveDraft();renderAll();show('open');
   showToast('已新開一場（共 '+SP.length+' 場進行中）');
   $('#fTitle').focus();
@@ -1254,9 +1270,10 @@ function renderSess(){
   }).join('');
   el.innerHTML='<div class="card">'+
     '<h2>進行中場次 <span class="pill">'+SP.length+' 場</span></h2>'+
-    (SP.length>1?'<p class="hint" style="margin-top:0">每位直播主一張單，切換填寫，互不影響。</p>':'')+
+    '<p class="hint" style="margin-top:0">👇 下面已經係你今場直播，直接填場次資料同領貨就得，<b>唔使撳「＋」新增</b>，唔好重複登記。'+
+    (SP.length>1?'每位直播主一張單，切換填寫，互不影響。':'')+'</p>'+
     '<table>'+rows+'</table>'+
-    '<button class="btn line full sm" style="margin-top:10px" onclick="newSession()">＋ 新開一場（另一位直播主）</button>'+
+    '<button class="btn line full sm" style="margin-top:10px" onclick="newSession()">＋ 同時間開多一場（另一位主播先撳）</button>'+
   '</div>';
 }
 function renderOpen(){
