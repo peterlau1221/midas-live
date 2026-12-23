@@ -2782,7 +2782,7 @@ function printAllStock(){
     html+='<div class="sec">五、未結算已領出</div>'
       +'<table><tr><th>主播／場次</th><th>貨品</th><th '+R+'>領出數量</th><th '+R+'>成本</th></tr>'
       +pendingRows.map(function(r){
-        var d=r.d,g=r.g;
+        var d=r.draft||{},g=r.g||{};
         return '<tr><td>'+hostLabels(d.hosts)+'（'+esc(d.date||'')+' '+esc(d.title||'未命名場次')+'）</td>'
           +'<td>'+esc(g.name)+'</td><td '+R+'>'+qtyText(g.qty,g)
           +'</td><td '+R+'>'+money(num(g.qty)*num(g.cost))+'</td></tr>';
@@ -3094,7 +3094,7 @@ function renderStkInner(){
   else{
     html+='<div class="tblwrap"><table><tr><th>主播／場次</th><th>貨品</th><th class="n">領出數量</th><th class="n">成本</th></tr>'
       +pendingRows.map(function(r){
-        var d=r.d,g=r.g;
+        var d=r.draft||{},g=r.g||{};
         return '<tr><td>'+hostLabels(d.hosts)+'<div class="mini">'+esc(d.date||'')+' '+esc(d.title||'未命名場次')+'</div></td>'
           +'<td>'+esc(g.name)+'</td>'
           +'<td class="n">'+qtyText(g.qty,g)+'</td>'
