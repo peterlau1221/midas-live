@@ -474,7 +474,7 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){aler
 /* ===== 雲端同步 + 登入（Supabase）===== */
 var SB_URL='https://vugetcgmzdvzpghkqntl.supabase.co';
 var SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ1Z2V0Y2dtemR2enBnaGtxbnRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzQ5MjAsImV4cCI6MjExMjgxMDkyMH0.TEa5wr0QNxFGEyw6lUPmwZ9YJe12Xc39Mr3LhwnXOmk';
-var SB_KEYS=['midas_live_drafts','midas_live_sessions','midas_live_goods','midas_live_stock','midas_live_hosts','midas_live_carry_claims','midas_live_my_host'];
+var SB_KEYS=['midas_live_drafts','midas_live_sessions','midas_live_goods','midas_live_stock','midas_live_hosts','midas_live_carry_claims','midas_live_my_host','midas_live_imported_handoffs'];
 /* 鋪頭庫存唔跟個人行同步，改用共用行 id='shopstock'，三個管理員共用一份 */
 var SB_SHOP_KEY='midas_live_shopstock';
 var SB_SHOP_TS_KEY='midas_live_shopstock_ts';
@@ -496,6 +496,9 @@ var SB_DRAFT_SNAP_KEY='midas_live_draft_snapshot'; /* 同場主播登記快照 [
 var SB_MY_NAME_KEY='midas_live_my_name';
 var SB_ACCOUNT_HOSTS_KEY='midas_live_account_hosts'; /* 戶口→主播名 {email:{host,src,at}}，存共用行 data.accountHosts，管理員發佈、所有人讀 */
 var SB_MY_HOST_KEY='midas_live_my_host'; /* 本戶口主播名，跟自己行同步（主播寫唔到共用行，管理員收集後發佈） */
+var SB_HANDOFF_KEY='midas_live_handoffs'; /* 管理員代主播登記交接 [{draftId,forHost,fromEmail,draft,updatedAt}]，存共用行 data.handoffs，管理員發佈、所有人讀；指定主播 login 後匯入自己戶口繼續填 */
+var SB_IMPORTED_KEY='midas_live_imported_handoffs'; /* 本戶口已匯入嘅交接 draft id，跟自己行同步，刪咗/結算咗都唔會再匯入 */
+var SB_CLAIMED_KEY='midas_live_claimed_drafts'; /* 管理員本機：其他戶口已有嘅 draft id（匯入/結算咗），原稿唔再發佈/計數，只存本機 */
 var SB_ROSTER_KEY='midas_live_host_roster'; /* 預設主播名單，存共用行 data.hostRoster，管理員編輯、所有人讀 */
 var DEFAULT_HOST_ROSTER=['Eliza','Vanness','Ling','達','Peter','Hardy','HIN','Heidi'];
 function cleanRoster(list){
@@ -608,13 +611,15 @@ function myHostName(){
 function rememberMyHost(name){
   name=canonHost(name);var em=myAccountEmail();
   if(!name||!em)return false;
+  if(sbIsAdmin(em))return false; /* 管理員代主播撳名唔係認領自己身份，管理員對應喺⑤改 */
   var map=accountHosts(),ent=map[em];
   if(ent&&ent.src==='admin'&&ent.host!==name)return false; /* 管理員定咗，唔畀自己改 */
   lsSet(SB_MY_HOST_KEY,name); /* 跟自己行上雲，換手機都記得 */
   localStorage.setItem(SB_MY_NAME_KEY,name);
   map[em]={host:name,src:'host',at:new Date().toISOString()};
   saveAccountHostsLocal(map);
-  if(sbIsAdmin(em))sbPushShopStock(true); /* 管理員即刻發佈；主播等管理員開頁收集 */
+  /* 主播啱啱認領自己個名：如果管理員之前代佢登記咗，即刻匯入嗰場 */
+  setTimeout(function(){try{if(typeof applyHandoffs==='function'&&applyHandoffs()&&typeof renderAll==='function')renderAll();}catch(e){}},0);
   return true;
 }
 function accountHostsForPush(){
@@ -726,6 +731,8 @@ function sbWipeLocal(){
   localStorage.removeItem(SB_MY_NAME_KEY);
   localStorage.removeItem(SB_ROSTER_KEY);
   localStorage.removeItem(SB_ACCOUNT_HOSTS_KEY);
+  localStorage.removeItem(SB_HANDOFF_KEY);
+  localStorage.removeItem(SB_CLAIMED_KEY);
 }
 function sbAfterLogin(a){
   var owner=localStorage.getItem(SB_OWNER_KEY)||'';
@@ -863,6 +870,7 @@ function sbPullShopStock(){
     if(Array.isArray(cloud.cancelledDrafts))localStorage.setItem(SB_CANCELLED_KEY,JSON.stringify(cloud.cancelledDrafts));
     if(Array.isArray(cloud.sessionOverrides))localStorage.setItem(SB_OVERRIDES_KEY,JSON.stringify(cloud.sessionOverrides));
     if(Array.isArray(cloud.draftSnapshot))localStorage.setItem(SB_DRAFT_SNAP_KEY,JSON.stringify(cloud.draftSnapshot));
+    if(Array.isArray(cloud.handoffs))localStorage.setItem(SB_HANDOFF_KEY,JSON.stringify(cloud.handoffs));
     if(Array.isArray(cloud.tiers)&&cloud.tiers.length){localStorage.setItem('midas_live_tiers',JSON.stringify(cloud.tiers));if(typeof TIERS!=='undefined')TIERS=cloud.tiers;}
     if(Array.isArray(cloud.hostRoster))localStorage.setItem(SB_ROSTER_KEY,JSON.stringify(cleanRoster(cloud.hostRoster)));
     if(cloud.accountHosts&&typeof cloud.accountHosts==='object'&&!(typeof sbShopDirty!=='undefined'&&sbShopDirty)){
@@ -920,7 +928,20 @@ function sbPull(){
         });
       });
       adrafts.sort(function(a,b){return String(b.draft.updatedAt||b.rowSavedAt||'').localeCompare(String(a.draft.updatedAt||a.rowSavedAt||''));});
+      /* 同一 draft id 只留最新一份（交接匯入後唔會同原稿/其他副本重複顯示） */
+      var seenDraft={},dedup=[];
+      adrafts.forEach(function(x){var id=x.draft&&x.draft.id;if(id){if(seenDraft[id])return;seenDraft[id]=1;}dedup.push(x);});
+      adrafts=dedup;
       localStorage.setItem(SB_ADMIN_DRAFTS_KEY,JSON.stringify(adrafts));
+      /* 其他戶口已經有嘅 draft id（匯入咗/結算咗/刪咗但留低匯入記認）：
+         管理員原稿唔再發佈交接、唔再計預留，開頁時自動退場 */
+      var claimed={};
+      others.forEach(function(r){var d=r.data||{};
+        (Array.isArray(d['midas_live_drafts'])?d['midas_live_drafts']:[]).forEach(function(dr){if(dr&&dr.id)claimed[dr.id]=1;});
+        (Array.isArray(d['midas_live_sessions'])?d['midas_live_sessions']:[]).forEach(function(sess){if(sess&&sess.id)claimed[sess.id]=1;});
+        (Array.isArray(d[SB_IMPORTED_KEY])?d[SB_IMPORTED_KEY]:[]).forEach(function(id){if(id)claimed[id]=1;});
+      });
+      localStorage.setItem(SB_CLAIMED_KEY,JSON.stringify(Object.keys(claimed)));
       collectAccountHosts(others);
     }else{
       localStorage.removeItem(SB_ADMIN_DRAFTS_KEY);
@@ -929,7 +950,7 @@ function sbPull(){
     if(!newest||newest<=localTs){
       var cat0=[];try{cat0=JSON.parse(localStorage.getItem(SB_CATALOG_KEY)||'[]');}catch(e){}
       if(cat0.length)mergeShopCatalog(cat0);
-      if(admin){mergeCompanyReturns();processCarrySettlements();sbMaybePublishHoldings();sbMaybePublishReserved();sbMaybePublishDraftSnapshot();}
+      if(admin){mergeCompanyReturns();processCarrySettlements();sbMaybePublishHoldings();sbMaybePublishReserved();sbMaybePublishDraftSnapshot();sbMaybePublishHandoffs();}
       sbSyncStatus(shopOk?'ok':'err');return;
     }
     if(own){
@@ -960,7 +981,7 @@ function sbPull(){
     /* 自己行覆蓋咗常用貨品之後，再合併一次鋪頭目錄，唔好唔見咗 */
     var cat1=[];try{cat1=JSON.parse(localStorage.getItem(SB_CATALOG_KEY)||'[]');}catch(e){}
     if(cat1.length)mergeShopCatalog(cat1);
-    if(admin){mergeCompanyReturns();processCarrySettlements();sbMaybePublishHoldings();sbMaybePublishReserved();sbMaybePublishDraftSnapshot();}
+    if(admin){mergeCompanyReturns();processCarrySettlements();sbMaybePublishHoldings();sbMaybePublishReserved();sbMaybePublishDraftSnapshot();sbMaybePublishHandoffs();}
     sbSyncStatus(shopOk?'ok':'err');
   }catch(e){sbSyncStatus('err');}
 }
@@ -1013,7 +1034,9 @@ function sbPushShopStock(changed){
       localStorage.setItem(SB_RESERVED_KEY,JSON.stringify({at:rsvAt,items:rsv}));
       var snap=computeDraftSnapshot();
       localStorage.setItem(SB_DRAFT_SNAP_KEY,JSON.stringify(snap));
-      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[],holdings:holds,reserved:rsv,reservedAt:rsvAt,cancelledDrafts:cancelledDrafts(),sessionOverrides:sessionOverrides(),draftSnapshot:snap,hostRoster:hostRoster(),accountHosts:accountHostsForPush(),tiers:(function(){try{return JSON.parse(localStorage.getItem('midas_live_tiers')||'null')||[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}]}catch(e){return[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}]}})(),carryProcessed:Array.isArray(meta.carryProcessed)?meta.carryProcessed:[],compMerged:Array.isArray(meta.compMerged)?meta.compMerged:[],compMergeLog:Array.isArray(meta.compMergeLog)?meta.compMergeLog:[]};
+      var handoffs=computeHandoffs();
+      localStorage.setItem(SB_HANDOFF_KEY,JSON.stringify(handoffs));
+      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[],holdings:holds,reserved:rsv,reservedAt:rsvAt,cancelledDrafts:cancelledDrafts(),sessionOverrides:sessionOverrides(),draftSnapshot:snap,handoffs:handoffs,hostRoster:hostRoster(),accountHosts:accountHostsForPush(),tiers:(function(){try{return JSON.parse(localStorage.getItem('midas_live_tiers')||'null')||[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}]}catch(e){return[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}]}})(),carryProcessed:Array.isArray(meta.carryProcessed)?meta.carryProcessed:[],compMerged:Array.isArray(meta.compMerged)?meta.compMerged:[],compMergeLog:Array.isArray(meta.compMergeLog)?meta.compMergeLog:[]};
       var seq=++sbShopSeq;
       fetch(SB_URL+'/rest/v1/midas_data',{method:'POST',
         headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_AUTH.access_token,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
@@ -1108,11 +1131,17 @@ var SP=(function(){
 var S=SP[0];
 var view={stkOwner:''};
 var TIERS=lsGet(K.tiers,null)||[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}];
-function saveDraft(){if(S)S.updatedAt=new Date().toISOString();lsSet(K.drafts,SP);}
+function saveDraft(){if(S)S.updatedAt=new Date().toISOString();lsSet(K.drafts,SP);
+  /* 管理員代主播登記/改登記：即時發佈交接，等嗰位主播 login 就匯入到 */
+  try{if(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)&&typeof sbMaybePublishHandoffs==='function')sbMaybePublishHandoffs();}catch(e){}
+}
 function saveRegistration(){
   saveDraft();
   if(typeof sbPush==='function')sbPush();
-  showToast('已確定登記 ✓ 管理員睇到');
+  var forOther=(S.hosts||[]).filter(function(h){return normName(h)!==normName(myHostName());});
+  showToast(forOther.length&&SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)
+    ?('已確定登記 ✓ '+forOther[0]+' login 自己戶口就睇到同可以繼續填')
+    :'已確定登記 ✓ 管理員睇到');
 }
 function isBlankDraft(d){
   return !(d&&Array.isArray(d.goods)&&d.goods.length)&&!num(d&&d.revenue)&&!String((d&&d.title)||'').trim();
@@ -1861,9 +1890,16 @@ function computeReserved(){
     });
   }
   var ad=[];try{ad=JSON.parse(localStorage.getItem(SB_ADMIN_DRAFTS_KEY)||'[]');}catch(e){}
-  (Array.isArray(ad)?ad:[]).forEach(function(x){if(!isDraftCancelled(x.ownerEmail,x.ownerIdFull||x.ownerId,x.draft))addGoods((x.draft||{}).goods);});
+  var seenIds={};
+  (Array.isArray(ad)?ad:[]).forEach(function(x){
+    if(x.draft&&x.draft.id){if(seenIds[x.draft.id])return;seenIds[x.draft.id]=1;}
+    if(!isDraftCancelled(x.ownerEmail,x.ownerIdFull||x.ownerId,x.draft))addGoods((x.draft||{}).goods);
+  });
   var own=(typeof SP!=='undefined'&&Array.isArray(SP))?SP:(lsGet(K.drafts,[])||[]);
-  own.forEach(function(d){if(!(SB_AUTH&&isDraftCancelled(SB_AUTH.user.email,SB_AUTH.user.id,d)))addGoods(d.goods);});
+  own.forEach(function(d){
+    if(d&&d.id&&seenIds[d.id])return; /* 主播已匯入嗰份計咗，管理員原稿唔重複計 */
+    if(!(SB_AUTH&&isDraftCancelled(SB_AUTH.user.email,SB_AUTH.user.id,d)))addGoods(d.goods);
+  });
   /* 已結算但管理員未確認扣減嘅場次：全庫未扣，照計已領出，唔好變返有貨 */
   try{pendingDeductions().forEach(function(sess){
     sessDeductLines(sess).forEach(function(l){
@@ -1905,16 +1941,18 @@ function draftSnapshotEntry(ownerEmail,dr){
 }
 /* 管理員：由其他主播未結算登記 + 自己進行中場次計快照（已取消嘅唔計） */
 function computeDraftSnapshot(){
-  var out=[];
+  var out=[],seenIds={};
   var ad=[];try{ad=JSON.parse(localStorage.getItem(SB_ADMIN_DRAFTS_KEY)||'[]');}catch(e){}
   (Array.isArray(ad)?ad:[]).forEach(function(x){
     if(isDraftCancelled(x.ownerEmail,x.ownerIdFull||x.ownerId,x.draft))return;
-    var e=draftSnapshotEntry(x.ownerEmail,x.draft);if(e)out.push(e);
+    var e=draftSnapshotEntry(x.ownerEmail,x.draft);
+    if(e){if(e.draftId){if(seenIds[e.draftId])return;seenIds[e.draftId]=1;}out.push(e);}
   });
   var own=(typeof SP!=='undefined'&&Array.isArray(SP))?SP:(lsGet(K.drafts,[])||[]);
   own.forEach(function(d){
     if(SB_AUTH&&isDraftCancelled(SB_AUTH.user.email,SB_AUTH.user.id,d))return;
-    var e=draftSnapshotEntry(SB_AUTH?SB_AUTH.user.email:'',d);if(e)out.push(e);
+    var e=draftSnapshotEntry(SB_AUTH?SB_AUTH.user.email:'',d);
+    if(e){if(e.draftId&&seenIds[e.draftId])return; /* 主播匯入嗰份為準，原稿唔重複 */ out.push(e);}
   });
   out.sort(function(a,b){
     return String(a.date+' '+a.time).localeCompare(String(b.date+' '+b.time))
@@ -1941,6 +1979,124 @@ function coHostDrafts(myName,snap,myEmail){
     if(em&&String(e.ownerEmail||'').toLowerCase()===em)return false;
     return cleanHosts(e.hosts).some(function(h){return normName(h)===me;});
   });
+}
+
+/* ===== 管理員代主播登記交接 =====
+   管理員（例如 Peter）代任何一位主播開播前登記，登記本身存喺管理員戶口，
+   主播 login 自己戶口本來睇唔到。而家管理員發佈交接去共用行，
+   指定主播（按戶口對應主播名認人）login 後自動匯入同一 draft id 入自己戶口，
+   之後由主播嗰份繼續填/結算；管理員原稿喺主播認領後自動退場，
+   預留/同場快照按 draft id 去重，唔會重複計貨。
+   注意：共用行所有登入用戶都讀得到，所以交接只放繼續填必需嘅欄位，
+   營業額未填（0）就唔發佈；已填先跟埋去等主播接手。 */
+function handoffsLocal(){
+  var a=null;try{a=JSON.parse(localStorage.getItem(SB_HANDOFF_KEY)||'[]');}catch(e){}
+  return Array.isArray(a)?a:[];
+}
+function claimedDraftIds(){
+  var a=null;try{a=JSON.parse(localStorage.getItem(SB_CLAIMED_KEY)||'[]');}catch(e){}
+  var map={};(Array.isArray(a)?a:[]).forEach(function(id){if(id)map[id]=1;});
+  return map;
+}
+function importedHandoffIds(){
+  var a=lsGet(SB_IMPORTED_KEY,[]);if(!Array.isArray(a))a=[];
+  var map={};a.forEach(function(id){if(id)map[id]=1;});
+  return map;
+}
+/* 交接畀邊位：hosts 入面第一位唔係管理員自己嘅主播；全部係自己就唔使交接 */
+function handoffForHost(dr){
+  var me=normName(myHostName());
+  var others=cleanHosts(dr&&dr.hosts).filter(function(h){return normName(h)!==me;});
+  return others.length?others[0]:'';
+}
+function handoffDraftCopy(dr){
+  var c={id:dr.id,date:dr.date||'',time:dr.time||'',platform:dr.platform||'',
+    title:dr.title||'',hosts:cleanHosts(dr.hosts),hasMod:!!dr.hasMod,moderator:dr.moderator||'',
+    goods:JSON.parse(JSON.stringify(Array.isArray(dr.goods)?dr.goods:[])),
+    unsold:JSON.parse(JSON.stringify(dr.unsold||{})),returns:JSON.parse(JSON.stringify(dr.returns||{})),
+    returnDest:JSON.parse(JSON.stringify(dr.returnDest||{})),after:dr.after||'none',
+    carryTo:dr.carryTo||'',feePct:num(dr.feePct),feeFixed:num(dr.feeFixed),
+    others:JSON.parse(JSON.stringify(Array.isArray(dr.others)?dr.others:[])),
+    updatedAt:dr.updatedAt||''};
+  if(num(dr.revenue))c.revenue=num(dr.revenue); /* 未填營業額唔發佈 */
+  return c;
+}
+/* 管理員計交接清單：自己代人登記嘅未認領草稿 + 其他管理員未認領嘅交接（唔好互相覆蓋走） */
+function computeHandoffs(){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return handoffsLocal();
+  var claimed=claimedDraftIds(),imported=importedHandoffIds(),out=[],seen={};
+  var own=(typeof SP!=='undefined'&&Array.isArray(SP))?SP:(lsGet(K.drafts,[])||[]);
+  own.forEach(function(d){
+    if(!d||!d.id||seen[d.id]||claimed[d.id]||imported[d.id])return; /* 自己匯入接手嘅唔再交接返出去 */
+    if(isDraftCancelled(SB_AUTH.user.email,SB_AUTH.user.id,d))return;
+    var forHost=handoffForHost(d);if(!forHost)return;
+    if(!String(d.title||'').trim()&&!(Array.isArray(d.goods)&&d.goods.length)&&!num(d.revenue))return; /* 空白唔交接 */
+    seen[d.id]=1;
+    out.push({draftId:d.id,forHost:forHost,fromEmail:myAccountEmail(),
+      draft:handoffDraftCopy(d),updatedAt:d.updatedAt||''});
+  });
+  /* 其他管理員發佈嘅交接：嗰位管理員草稿仲喺度先保留，刪咗就唔好留低畀主播匯入 */
+  var ad=[];try{ad=JSON.parse(localStorage.getItem(SB_ADMIN_DRAFTS_KEY)||'[]');}catch(e){}
+  var otherDraftIds={};
+  (Array.isArray(ad)?ad:[]).forEach(function(x){if(x.draft&&x.draft.id)otherDraftIds[x.draft.id]=1;});
+  handoffsLocal().forEach(function(h){
+    if(!h||!h.draftId||seen[h.draftId]||claimed[h.draftId])return;
+    if(String(h.fromEmail||'').toLowerCase()===myAccountEmail())return; /* 自己嘅以上面為準 */
+    if(!otherDraftIds[h.draftId])return; /* 原稿已經唔喺度（刪咗/結算咗），唔再交接 */
+    if(cancelledDrafts().some(function(c){return c.draftId&&String(c.draftId)===String(h.draftId);}))return;
+    seen[h.draftId]=1;out.push(h);
+  });
+  out.sort(function(a,b){return String(a.draftId).localeCompare(String(b.draftId));});
+  return out;
+}
+function sbMaybePublishHandoffs(){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  var list=computeHandoffs();
+  if(JSON.stringify(list)!==JSON.stringify(handoffsLocal()))sbPushShopStock(true);
+}
+/* 主播 login 後匯入管理員代佢登記嘅場次（同一 draft id），只匯入一次 */
+function applyHandoffs(){
+  if(!SB_AUTH||typeof SP==='undefined')return false;
+  var me=myHostName();if(!me)return false; /* 未認領自己個名就等認領先，唔會出錯 */
+  var imported=importedHandoffIds(),changed=false,added=[];
+  var existing={};SP.forEach(function(d){if(d&&d.id)existing[d.id]=1;});
+  var settled={};(lsGet(K.sessions,[])||[]).forEach(function(sess){if(sess&&sess.id)settled[sess.id]=1;});
+  handoffsLocal().forEach(function(h){
+    if(!h||!h.draftId||!h.draft)return;
+    if(normName(h.forHost)!==normName(me))return;
+    if(String(h.fromEmail||'').toLowerCase()===myAccountEmail())return;
+    if(imported[h.draftId])return; /* 匯入過（就算刪咗/結算咗）唔再匯入 */
+    imported[h.draftId]=1;changed=true;
+    if(existing[h.draftId]||settled[h.draftId])return; /* 自己已經有/結算咗，只留記認 */
+    if(cancelledDrafts().some(function(c){return c.draftId&&String(c.draftId)===String(h.draftId);}))return;
+    var d=migrate(JSON.parse(JSON.stringify(h.draft)));
+    d.id=h.draftId;
+    added.push(d);existing[d.id]=1;
+  });
+  if(changed)lsSet(SB_IMPORTED_KEY,Object.keys(imported));
+  if(!added.length)return changed;
+  /* 自己只有空白新場就用交接嗰場代替，唔好多一場空登記；有其他進行中場次就加喺最前 */
+  var meaningful=SP.filter(function(d){return !isBlankDraft(d);});
+  SP=added.concat(meaningful);
+  S=SP[0];
+  saveDraft();
+  if(typeof sbPush==='function')sbPush();
+  setTimeout(function(){showToast('管理員幫你登記咗「'+(S.title||'未命名場次')+'」，已經入咗你戶口，可以繼續填 ✓');},600);
+  return true;
+}
+/* 管理員原稿退場：主播認領（匯入/結算）咗之後，刪走管理員嗰份代登記原稿。
+   只刪未結算草稿，唔退帶入存貨（貨跟主播嗰份走），唔影響已結算營業額/主播收入。 */
+function applyHandoffClaims(){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email))||typeof SP==='undefined')return false;
+  var claimed=claimedDraftIds();
+  var mine=SP.filter(function(d){return d&&d.id&&claimed[d.id]&&handoffForHost(d);});
+  if(!mine.length)return false;
+  SP=SP.filter(function(d){return mine.indexOf(d)<0;});
+  if(!SP.length)SP.push(newDraft());
+  S=SP[0];saveDraft();
+  sbMaybePublishHandoffs();sbMaybePublishReserved();sbMaybePublishDraftSnapshot();
+  setTimeout(function(){showToast('主播已接手 '+mine.length+' 場代登記，你嗰份原稿已自動退場 ✓');},600);
+  return true;
 }
 
 function warnShopExceed(name,qty,unit,sub,per){
@@ -2923,7 +3079,7 @@ function renderStk(){
 }
 function renderStkInner(){
   var el=$('#p-stock'); if(!el)return;
-  [mergeCompanyReturns,processCarrySettlements,sbMaybePublishHoldings,sbMaybePublishReserved,sbMaybePublishDraftSnapshot]
+  [mergeCompanyReturns,processCarrySettlements,sbMaybePublishHoldings,sbMaybePublishReserved,sbMaybePublishDraftSnapshot,sbMaybePublishHandoffs]
     .forEach(function(fn){try{fn();}catch(e){}});
   var shop=shopStockList();
   var all=stockList().filter(function(x){return Math.abs(num(x.qty))>0.0001&&(x.owner||'公司')!=='公司';});
@@ -3484,7 +3640,7 @@ function renderAdminDrafts(){
   var admin=!!(typeof SB_AUTH!=='undefined'&&SB_AUTH&&sbIsAdmin(SB_AUTH.user.email));
   card.hidden=!admin;
   if(!admin)return;
-  sbMaybePublishReserved();sbMaybePublishDraftSnapshot(); /* 管理員開④頁即更新已領出同同場登記快照，之後主播先睇到 */
+  sbMaybePublishReserved();sbMaybePublishDraftSnapshot();sbMaybePublishHandoffs(); /* 管理員開④頁即更新已領出、同場登記快照同代登記交接，之後主播先睇到 */
   var list=[];try{list=JSON.parse(localStorage.getItem(SB_ADMIN_DRAFTS_KEY)||'[]');}catch(e){}
   $('#adminDraftCount').textContent=list.length+' 場';
   if(!list.length){$('#adminDraftTbl').innerHTML='<tr><td class="empty">暫時冇直播主登記未結算場次</td></tr>';return;}
@@ -4017,6 +4173,8 @@ function init(){
   $('#gPick').onchange=function(){pickLib(this.value);};
   fillUnits();
   refreshFillUnit();
+  try{applyHandoffClaims();}catch(e){}
+  try{applyHandoffs();}catch(e){}
   applyCancelledDrafts();
   if(S&&!S.hosts.length&&!(S.title||'').trim()&&!(S.goods||[]).length&&!num(S.revenue)&&myHostName()){
     S.hosts=[myHostName()];saveDraft(); /* 空白新場自動填自己名，唔郁進行中場次 */
