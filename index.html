@@ -2600,6 +2600,28 @@ function addShopStock(){
   else a.push({id:uid(),name:name,qty:qty,unit:unit,cost:cost,sub:sub,per:sub?per:1});
   saveShopStock(a);renderStk();showToast('已加入鋪頭庫存：'+name);
 }
+/* 頁內確認彈窗（唔用原生 confirm，in-app browser 會自動取消） */
+var CONFIRM_CB=null;
+function showConfirmModal(msg,cb){
+  CONFIRM_CB=cb;
+  var old=document.getElementById('confirmModal');if(old)old.remove();
+  var d=document.createElement('div');
+  d.id='confirmModal';
+  d.style.cssText='position:fixed;inset:0;z-index:10000;background:rgba(20,26,46,.72);display:flex;align-items:center;justify-content:center;padding:20px';
+  d.innerHTML='<div style="background:#fff;border-radius:16px;padding:24px;max-width:400px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.4)">'
+    +'<p style="margin:0 0 18px;font-size:16px;white-space:pre-line">'+esc(msg)+'</p>'
+    +'<div style="display:flex;gap:10px">'
+    +'<button onclick="closeConfirmModal(false)" style="flex:1;padding:13px;border:1px solid #ccc;border-radius:8px;background:#fff;color:#333;font-size:16px;font-weight:700;cursor:pointer">取消</button>'
+    +'<button onclick="closeConfirmModal(true)" style="flex:1;padding:13px;border:none;border-radius:8px;background:#6b46c1;color:#fff;font-size:16px;font-weight:700;cursor:pointer">確定</button>'
+    +'</div></div>';
+  d.addEventListener('click',function(e){if(e.target===d)closeConfirmModal(false);});
+  document.body.appendChild(d);
+}
+function closeConfirmModal(ok){
+  var d=document.getElementById('confirmModal');if(d)d.remove();
+  var cb=CONFIRM_CB;CONFIRM_CB=null;
+  if(ok&&cb)cb();
+}
 /* 管理員補登主播持有（例：舊場退回主播但未入系統）；貨名要用目錄全名，換算/成本跟鋪頭庫存同款 */
 function addHostHolding(){
   if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
@@ -2616,7 +2638,7 @@ function addHostHolding(){
   qty=Math.round(qty*100000000)/100000000;
   if(!(qty>0)){alert('請填數量（幾盒＋幾包）');return;}
   var cost=num(($('#hhCost')||{}).value)||num(shop&&shop.cost)||num(ex&&ex.cost);
-  if(!confirm('補登主播持有？\n\n'+host+' · '+name+'\n數量 '+qtyText(qty,{unit:unit,sub:sub,per:per,name:name})+'\n\n呢個只入主播持有，唔會扣鋪頭庫存，亦唔改已結算收入／分成。'))return;
+  showConfirmModal('補登主播持有？\n\n'+host+' · '+name+'\n數量 '+qtyText(qty,{unit:unit,sub:sub,per:per,name:name})+'\n\n呢個只入主播持有，唔會扣鋪頭庫存，亦唔改已結算收入／分成。',function(){
   var stock=lsGet(K.stock,[]);if(!Array.isArray(stock))stock=[];
   var found=null;
   stock.forEach(function(x){if(x&&canonHost(x.owner||x.host||'')===host&&x.name===name&&Math.abs(num(x.cost)-cost)<0.001)found=x;});
@@ -2626,6 +2648,7 @@ function addHostHolding(){
   if(typeof sbPushShopStock==='function')sbPushShopStock(true);
   renderStk();if(typeof renderHostStock==='function')renderHostStock();
   showToast('已補登持有：'+host+' · '+name+' '+qtyText(qty,{unit:unit,sub:sub,per:per,name:name}));
+  });
 }
 /* 批量入鋪頭庫存：每行「貨品名, 數量, 單位, 成本」，單位/成本可省略；
    亦接受 Excel 貼上（Tab 分隔）同空格格式「貨品名 數量 單位 成本」 */
@@ -3940,7 +3963,7 @@ function confirmFixRecord(){
     soldCost:Math.round(soldCost*100)/100,pcs:pcs,fee:fee,other:other,net:net,pct:pct,pool:pool,
     perHost:nHost?pool/nHost:0,modBase:modBase,modBonus:modBonus,modTotal:modTotal,
     own:Math.round((net-pool-modTotal)*100)/100,costLate:costLate,lateN:lateN};
-  if(!confirm('確認修正結算？\n\n貨品成本 '+money(totals.costIn)+'，已售成本 '+money(totals.soldCost)+'\n淨利 '+money(net)+'，主播池 '+money(pool)+'\n\n只改記錄，唔自動郁庫存／持有／扣減。'))return;
+  showConfirmModal('確認修正結算？\n\n貨品成本 '+money(totals.costIn)+'，已售成本 '+money(totals.soldCost)+'\n淨利 '+money(net)+'，主播池 '+money(pool)+'\n\n只改記錄，唔自動郁庫存／持有／扣減。',function(){
   var fix={goods:goods,returns:returns,returnDest:returnDest,
     after:anyCarry?'carry':(anyReturn?'return':'none'),
     carryTo:anyCarry?((eff.hosts||[])[0]||''):'' ,hasReturn:anyRet,totals:totals};
@@ -3953,6 +3976,7 @@ function confirmFixRecord(){
   sbPushShopStock(true);
   renderRec();
   showToast('已修正貨品／結算 ✓ 淨利 '+money(net));
+  });
 }
 function delRec(i){
   RECIDX=null;
