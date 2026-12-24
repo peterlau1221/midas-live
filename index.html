@@ -671,6 +671,16 @@ function effectiveSessions(list){
     c._rawKey=sbSessKey(sess); /* hosts 改咗 key 都唔變，扣減 applied/carryProcessed 用返原始 key */
     c.hosts=hosts;
     if(o&&o.title)c.title=o.title;
+    if(o&&o.fix&&typeof o.fix==='object'){
+      if(Array.isArray(o.fix.goods))c.goods=JSON.parse(JSON.stringify(o.fix.goods));
+      if(o.fix.returns&&typeof o.fix.returns==='object')c.returns=JSON.parse(JSON.stringify(o.fix.returns));
+      if(o.fix.returnDest&&typeof o.fix.returnDest==='object')c.returnDest=JSON.parse(JSON.stringify(o.fix.returnDest));
+      if(o.fix.after)c.after=o.fix.after;
+      if(o.fix.carryTo!=null)c.carryTo=o.fix.carryTo;
+      c.hasReturn=!!o.fix.hasReturn;
+      if(o.fix.totals&&typeof o.fix.totals==='object')c.totals=JSON.parse(JSON.stringify(o.fix.totals));
+      c._recordFixed=true;
+    }
     if(o)c._override=true;
     if(o&&o.pct!=null&&c.totals){var net=num(c.totals.net);c.totals.pct=num(o.pct);c.totals.pool=net>0?net*num(o.pct)/100:0;c.totals.modTotal=c.hasMod?c.totals.pool*20/100+(net>=10000?net*5/100:0):0;c.totals.own=net-c.totals.pool-c.totals.modTotal;}
     if(c.totals&&c.hosts&&c.hosts.length)c.totals.perHost=num(c.totals.pool)/c.hosts.length;
@@ -3805,8 +3815,9 @@ function renderRecDetail(ss){
       '<button class="btn line" onclick="printRec(\'B\','+RECIDX+')">🖨 結算單</button>'+
     '</div>'+
     ((typeof SB_AUTH!=='undefined'&&SB_AUTH&&sbIsAdmin(SB_AUTH.user.email))?
-      '<button class="btn line full sm" style="margin-bottom:8px" onclick="adminFixHosts('+RECIDX+')">✏️ 修正主播</button>':'')+
-    (rec._override?'<p class="hint">主播名已由管理員修正。</p>':'')+
+      '<button class="btn line full sm" style="margin-bottom:8px" onclick="adminFixHosts('+RECIDX+')">✏️ 修正主播</button>'+
+      '<button class="btn line full sm" style="margin-bottom:8px" onclick="adminFixRecord('+RECIDX+')">✏️ 修正貨品／結算</button>':'')+
+    (rec._recordFixed?'<p class="hint">貨品／結算已由管理員修正。</p>':(rec._override?'<p class="hint">主播名已由管理員修正。</p>':''))+
     '<button class="btn ghost full sm" style="margin-bottom:8px" onclick="delRec('+RECIDX+')">刪除此場</button>'+
     '<button class="btn ghost full sm" onclick="closeRec()">收起</button>'+
     '<p class="hint">已存檔的單據用存檔當日嘅數字重印，之後改分成階梯都唔會影響舊單。</p>'+
@@ -3847,13 +3858,101 @@ function confirmFixHosts(){
     .map(function(x){return x.trim();}).filter(Boolean);
   var title=document.getElementById('fixTitle').value.trim();
   if(!hosts.length){document.getElementById('fixMsg').textContent='請填直播主名';return;}
+  var _old=sessionOverrides().filter(function(o){return o.key===FIX_CTX.key;})[0]||{};
   var ovs=sessionOverrides().filter(function(o){return o.key!==FIX_CTX.key;});
-  var pctV=document.getElementById('fixPct').value.trim();ovs.push({key:FIX_CTX.key,hosts:hosts,title:title,pct:pctV===''?null:num(pctV),at:new Date().toISOString(),by:SB_AUTH.user.email});
+  var pctV=document.getElementById('fixPct').value.trim();ovs.push({key:FIX_CTX.key,hosts:hosts,title:title,pct:pctV===''?null:num(pctV),fix:_old.fix||null,at:new Date().toISOString(),by:SB_AUTH.user.email});
   localStorage.setItem(SB_OVERRIDES_KEY,JSON.stringify(ovs));
   closeFixHosts();
   sbPushShopStock(true); /* 同步修正畀所有人 */
   renderRec();
   showToast('已修正主播 ✓ '+hosts.join('、'));
+}
+/* 管理員修正已結算場次貨品/退回/結算：寫入共用行 sessionOverrides.fix，所有人顯示/統計/列印套用。
+   只改記錄數字，唔自動郁庫存/主播持有/扣減——嗰啲管理員另外喺⑤調整，避免重複扣。 */
+var FIXREC_CTX=null;
+function adminFixRecord(idx){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  var raw=lsGet(K.sessions,[])[idx];if(!raw)return;
+  var eff=effectiveSessions([raw])[0];
+  FIXREC_CTX={idx:idx,key:sbSessKey(raw),eff:eff};
+  var old=document.getElementById('fixRecModal');if(old)old.remove();
+  var d=document.createElement('div');
+  d.id='fixRecModal';
+  d.style.cssText='position:fixed;inset:0;z-index:9998;background:rgba(20,26,46,.72);display:flex;align-items:center;justify-content:center;padding:20px';
+  var rows=(eff.goods||[]).map(function(g,i){
+    var rq=num((eff.returns||{})[g.gid]);
+    var dest=(eff.returnDest&&eff.returnDest[g.gid])||eff.after||'none';
+    return '<div style="border-top:1px solid #eee;padding:10px 0">'
+      +'<div style="font-weight:700;font-size:15px">'+esc(g.name)+' <span style="color:#888;font-weight:400">'+esc(g.unit||'件')+' · 成本 '+money(g.cost)+'</span></div>'
+      +'<div style="display:flex;gap:8px;margin-top:6px">'
+      +'<label style="flex:1;font-size:13px;color:#555">領出數量<input id="frQty'+i+'" type="number" step="any" min="0" value="'+fmtQty(g.qty)+'" style="width:100%;box-sizing:border-box;padding:10px;margin-top:2px;border:1px solid #ccc;border-radius:8px;font-size:16px"></label>'
+      +'<label style="flex:1;font-size:13px;color:#555">賣唔晒數量<input id="frRet'+i+'" type="number" step="any" min="0" value="'+fmtQty(rq)+'" style="width:100%;box-sizing:border-box;padding:10px;margin-top:2px;border:1px solid #ccc;border-radius:8px;font-size:16px"></label>'
+      +'<label style="flex:1;font-size:13px;color:#555">去向<select id="frDest'+i+'" style="width:100%;box-sizing:border-box;padding:10px;margin-top:2px;border:1px solid #ccc;border-radius:8px;font-size:15px">'
+      +'<option value="none"'+(dest==='none'?' selected':'')+'>無</option>'
+      +'<option value="return"'+(dest==='return'?' selected':'')+'>退回公司</option>'
+      +'<option value="carry"'+(dest==='carry'?' selected':'')+'>留主播持有</option></select></label>'
+      +'</div></div>';
+  }).join('');
+  d.innerHTML='<div style="background:#fff;border-radius:16px;padding:24px;max-width:460px;width:100%;max-height:88vh;overflow:auto;box-shadow:0 8px 32px rgba(0,0,0,.4)">'
+    +'<h2 style="margin:0 0 8px;font-size:19px">修正貨品／結算</h2>'
+    +'<p style="margin:0 0 6px;color:#666;font-size:14px">'+esc(eff.date||'')+(eff.time?' '+esc(eff.time):'')+' · '+esc(eff.title||'未命名場次')+' · '+esc((eff.hosts||[]).join('、'))+'</p>'
+    +'<p style="margin:0 0 10px;color:#b26a00;font-size:13px">數量用貨品單位計（例 M2A 盒：1盒1包＝1.1）。只改結算記錄，唔自動郁庫存／主播持有／扣減，嗰啲喺⑤另外調整。</p>'
+    +rows
+    +'<p id="frMsg" style="min-height:20px;margin:6px 0;color:#c0392b;font-size:14px"></p>'
+    +'<div style="display:flex;gap:10px">'
+    +'<button onclick="closeFixRecord()" style="flex:1;padding:13px;border:1px solid #ccc;border-radius:8px;background:#fff;color:#333;font-size:16px;font-weight:700;cursor:pointer">取消</button>'
+    +'<button onclick="confirmFixRecord()" style="flex:1;padding:13px;border:none;border-radius:8px;background:#d4af37;color:#1a1a2e;font-size:16px;font-weight:700;cursor:pointer">確定修正</button>'
+    +'</div></div>';
+  d.addEventListener('click',function(e){if(e.target===d)closeFixRecord();});
+  document.body.appendChild(d);
+}
+function closeFixRecord(){var d=document.getElementById('fixRecModal');if(d)d.remove();FIXREC_CTX=null;}
+function confirmFixRecord(){
+  if(!FIXREC_CTX||!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  var eff=FIXREC_CTX.eff;
+  var goods=JSON.parse(JSON.stringify(eff.goods||[]));
+  var returns={},returnDest={},anyRet=false,anyCarry=false,anyReturn=false;
+  for(var i=0;i<goods.length;i++){
+    var q=num((document.getElementById('frQty'+i)||{}).value);
+    var rq=num((document.getElementById('frRet'+i)||{}).value);
+    var dest=(document.getElementById('frDest'+i)||{}).value||'none';
+    if(q<0||rq<0||rq>q+0.0001){document.getElementById('frMsg').textContent='數量唔啱：賣唔晒唔可以多過領出（'+goods[i].name+'）';return;}
+    goods[i].qty=Math.round(q*100000000)/100000000;
+    if(rq>0&&dest!=='none'){returns[goods[i].gid]=Math.round(rq*100000000)/100000000;returnDest[goods[i].gid]=dest;anyRet=true;if(dest==='carry')anyCarry=true;else anyReturn=true;}
+  }
+  var t0=eff.totals||{};
+  var costIn=0,unsoldCost=0,unsoldPcs=0,pcs=0,costLate=0,lateN=0;
+  goods.forEach(function(g){
+    costIn+=num(g.cost)*num(g.qty);pcs+=num(g.qty);
+    if(g.src==='live'){costLate+=num(g.cost)*num(g.qty);lateN++;}
+    var rq=num(returns[g.gid]);if(rq>0){unsoldCost+=num(g.cost)*rq;unsoldPcs+=rq;}
+  });
+  var soldCost=costIn-unsoldCost;
+  var rev=num(t0.rev),fee=num(t0.fee),other=num(t0.other);
+  var net=Math.round((rev-soldCost-fee-other)*100)/100;
+  var pct=num(t0.pct);
+  var pool=net>0?Math.round(net*pct)/100:0;
+  var modBase=0,modBonus=0;
+  if(eff.hasMod){modBase=pool*20/100;if(net>=10000)modBonus=net*5/100;}
+  var modTotal=modBase+modBonus;
+  var nHost=(eff.hosts||[]).length;
+  var totals={rev:rev,costIn:Math.round(costIn*100)/100,unsoldCost:Math.round(unsoldCost*100)/100,unsoldPcs:unsoldPcs,
+    soldCost:Math.round(soldCost*100)/100,pcs:pcs,fee:fee,other:other,net:net,pct:pct,pool:pool,
+    perHost:nHost?pool/nHost:0,modBase:modBase,modBonus:modBonus,modTotal:modTotal,
+    own:Math.round((net-pool-modTotal)*100)/100,costLate:costLate,lateN:lateN};
+  if(!confirm('確認修正結算？\n\n貨品成本 '+money(totals.costIn)+'，已售成本 '+money(totals.soldCost)+'\n淨利 '+money(net)+'，主播池 '+money(pool)+'\n\n只改記錄，唔自動郁庫存／持有／扣減。'))return;
+  var fix={goods:goods,returns:returns,returnDest:returnDest,
+    after:anyCarry?'carry':(anyReturn?'return':'none'),
+    carryTo:anyCarry?((eff.hosts||[])[0]||''):'' ,hasReturn:anyRet,totals:totals};
+  var oldOv=sessionOverrides().filter(function(o){return o.key===FIXREC_CTX.key;})[0]||{};
+  var ovs=sessionOverrides().filter(function(o){return o.key!==FIXREC_CTX.key;});
+  ovs.push({key:FIXREC_CTX.key,hosts:oldOv.hosts||eff.hosts||[],title:oldOv.title||eff.title||'',
+    pct:(oldOv.pct!=null?oldOv.pct:pct),fix:fix,at:new Date().toISOString(),by:SB_AUTH.user.email});
+  localStorage.setItem(SB_OVERRIDES_KEY,JSON.stringify(ovs));
+  closeFixRecord();
+  sbPushShopStock(true);
+  renderRec();
+  showToast('已修正貨品／結算 ✓ 淨利 '+money(net));
 }
 function delRec(i){
   RECIDX=null;
