@@ -2590,6 +2590,33 @@ function addShopStock(){
   else a.push({id:uid(),name:name,qty:qty,unit:unit,cost:cost,sub:sub,per:sub?per:1});
   saveShopStock(a);renderStk();showToast('已加入鋪頭庫存：'+name);
 }
+/* 管理員補登主播持有（例：舊場退回主播但未入系統）；貨名要用目錄全名，換算/成本跟鋪頭庫存同款 */
+function addHostHolding(){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  var host=canonHost((($('#hhHost')||{}).value||'').trim());
+  var name=(($('#hhName')||{}).value||'').trim();
+  if(!host){alert('請揀主播');return;}
+  if(!name){alert('請填貨品全名');return;}
+  var shop=null;shopStockList().forEach(function(x){if(String(x.name||'').trim()===name)shop=x;});
+  var lib=lsGet(K.goods,[]),ex=Array.isArray(lib)?lib.filter(function(x){return x&&String(x.name||'').toLowerCase()===name.toLowerCase();})[0]:null;
+  if(ex)name=ex.name;
+  if(!shop&&!ex){alert('「'+name+'」唔喺目錄／鋪頭庫存入面，請用返全名，或者先喺上面加入鋪頭庫存');return;}
+  var unit=(shop&&shop.unit)||'件',sub=(shop&&shop.sub)||'',per=Math.max(1,num(shop&&shop.per)||1);
+  var qty=num(($('#hhQty')||{}).value)+(sub&&per>1?num(($('#hhQtySub')||{}).value)/per:0);
+  qty=Math.round(qty*100000000)/100000000;
+  if(!(qty>0)){alert('請填數量（幾盒＋幾包）');return;}
+  var cost=num(($('#hhCost')||{}).value)||num(shop&&shop.cost)||num(ex&&ex.cost);
+  if(!confirm('補登主播持有？\n\n'+host+' · '+name+'\n數量 '+qtyText(qty,{unit:unit,sub:sub,per:per,name:name})+'\n\n呢個只入主播持有，唔會扣鋪頭庫存，亦唔改已結算收入／分成。'))return;
+  var stock=lsGet(K.stock,[]);if(!Array.isArray(stock))stock=[];
+  var found=null;
+  stock.forEach(function(x){if(x&&canonHost(x.owner||x.host||'')===host&&x.name===name&&Math.abs(num(x.cost)-cost)<0.001)found=x;});
+  if(found){found.qty=Math.round((num(found.qty)+qty)*100000000)/100000000;found.owner=host;if(sub&&!found.sub){found.sub=sub;found.per=per;}}
+  else stock.push({id:uid(),owner:host,name:name,cost:cost,unit:unit,sub:sub,per:sub?per:1,qty:qty,from:today()});
+  lsSet(K.stock,stock);
+  if(typeof sbPushShopStock==='function')sbPushShopStock(true);
+  renderStk();if(typeof renderHostStock==='function')renderHostStock();
+  showToast('已補登持有：'+host+' · '+name+' '+qtyText(qty,{unit:unit,sub:sub,per:per,name:name}));
+}
 /* 批量入鋪頭庫存：每行「貨品名, 數量, 單位, 成本」，單位/成本可省略；
    亦接受 Excel 貼上（Tab 分隔）同空格格式「貨品名 數量 單位 成本」 */
 function parseBulkShopStock(text){
@@ -3198,7 +3225,14 @@ function renderStkInner(){
   html+='</div>';
 
   /* 主播持有（按 owner 分組） */
-  html+='<div class="card"><h2>主播持有庫存</h2>';
+  html+='<div class="card"><h2>主播持有庫存</h2>'
+    +'<div class="row field"><div><label>補登主播</label><select id="hhHost"><option value="">— 揀主播 —</option>'+hostRoster().map(function(h){return '<option value="'+esc(h)+'">'+esc(h)+'</option>';}).join('')+'</select></div>'
+    +'<div style="flex:2"><label>貨品全名（揀返目錄名）</label><input type="text" id="hhName" list="shopGoodsList" autocomplete="off" placeholder="例：日 M2A 原盒"></div></div>'
+    +'<div class="row field"><div><label>數量（大單位，例：幾盒）</label><input type="number" id="hhQty" inputmode="numeric" step="1" min="0" value="0"></div>'
+    +'<div><label>＋小單位數量（例：幾包）</label><input type="number" id="hhQtySub" inputmode="numeric" step="1" min="0" value="0"></div>'
+    +'<div><label>成本／每大單位（可留空跟鋪頭）</label><input type="number" id="hhCost" inputmode="decimal" step="0.01" min="0" placeholder="跟鋪頭"></div></div>'
+    +'<button class="btn full" onclick="addHostHolding()">＋ 補登主播持有</button>'
+    +'<p class="hint">舊場退回主播但未入系統先用呢度補登；只入主播持有，唔扣鋪頭庫存，唔改已結算收入／分成。換算跟鋪頭庫存同款（例 M2A 1盒＝10包，填1盒＋1包）。</p><div class="sep"></div>';
   if(!all.length)html+='<div class="empty">冇主播持有記錄<br><span class="mini">播後揀「留主播自己下次賣」就會出現在呢度；退返公司嘅入返公司庫存</span></div>';
   else{
     var owners={};
