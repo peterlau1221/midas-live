@@ -680,7 +680,8 @@ function effectiveSessions(list){
   return (Array.isArray(list)?list:[]).filter(function(sess){return sess&&typeof sess==='object';}).map(function(sess){
     var o=map[sbSessKey(sess)];
     var hosts=canonHosts(o&&Array.isArray(o.hosts)?o.hosts:sess.hosts);
-    var changed=!!o||JSON.stringify(hosts)!==JSON.stringify(sess.hosts||[]);
+    var changed=!!o||JSON.stringify(hosts)!==JSON.stringify(sess.hosts||[])
+      ||(sess.totals&&num(sess.totals.net)<0&&num(sess.totals.pool)===0); /* 虧損舊記錄要入嚟補計扣減 */
     if(!changed)return sess;
     var c=JSON.parse(JSON.stringify(sess));
     c._rawKey=sbSessKey(sess); /* hosts 改咗 key 都唔變，扣減 applied/carryProcessed 用返原始 key */
