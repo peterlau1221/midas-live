@@ -397,6 +397,10 @@ tr.hostrow td:first-child{border-left:5px solid #999}
       </div>
       <div id="statBody"></div>
     </div>
+    <div class="card" id="wageCard" hidden>
+      <h2>💰 主播工資結算 <span class="pill">管理員 · 按日結</span></h2>
+      <div id="wageBody"></div>
+    </div>
     <div class="card">
       <h2>月度匯總</h2>
       <table id="monthTbl"></table>
@@ -492,6 +496,7 @@ var SB_CLAIMS_KEY='midas_live_carry_claims'; /* 本戶口已結算帶入快照�
 var SB_RESERVED_KEY='midas_live_reserved';
 var SB_CANCELLED_KEY='midas_live_cancelled_drafts';
 var SB_OVERRIDES_KEY='midas_live_session_overrides';
+var SB_WAGE_KEY='midas_live_wage_payments'; /* 主播工資已付記錄，存共用行 data.wagePayments，管理員發佈 */
 var SB_DRAFT_SNAP_KEY='midas_live_draft_snapshot'; /* 同場主播登記快照 [{ownerEmail,draftId,hosts,title,date,time,goods,updatedAt}]，管理員發佈、所有人讀；只發佈 2 位或以上主播嘅未結算登記 */
 var SB_MY_NAME_KEY='midas_live_my_name';
 var SB_ACCOUNT_HOSTS_KEY='midas_live_account_hosts'; /* 戶口→主播名 {email:{host,src,at}}，存共用行 data.accountHosts，管理員發佈、所有人讀 */
@@ -879,6 +884,7 @@ function sbPullShopStock(){
       JSON.stringify({at:cloud.reservedAt||'',items:cloud.reserved}));
     if(Array.isArray(cloud.cancelledDrafts))localStorage.setItem(SB_CANCELLED_KEY,JSON.stringify(cloud.cancelledDrafts));
     if(Array.isArray(cloud.sessionOverrides))localStorage.setItem(SB_OVERRIDES_KEY,JSON.stringify(cloud.sessionOverrides));
+    if(Array.isArray(cloud.wagePayments))localStorage.setItem(SB_WAGE_KEY,JSON.stringify(cloud.wagePayments));
     if(Array.isArray(cloud.draftSnapshot))localStorage.setItem(SB_DRAFT_SNAP_KEY,JSON.stringify(cloud.draftSnapshot));
     if(Array.isArray(cloud.handoffs))localStorage.setItem(SB_HANDOFF_KEY,JSON.stringify(cloud.handoffs));
     if(Array.isArray(cloud.tiers)&&cloud.tiers.length){localStorage.setItem('midas_live_tiers',JSON.stringify(cloud.tiers));if(typeof TIERS!=='undefined')TIERS=cloud.tiers;}
@@ -1046,7 +1052,7 @@ function sbPushShopStock(changed){
       localStorage.setItem(SB_DRAFT_SNAP_KEY,JSON.stringify(snap));
       var handoffs=computeHandoffs();
       localStorage.setItem(SB_HANDOFF_KEY,JSON.stringify(handoffs));
-      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[],holdings:holds,reserved:rsv,reservedAt:rsvAt,cancelledDrafts:cancelledDrafts(),sessionOverrides:sessionOverrides(),draftSnapshot:snap,handoffs:handoffs,hostRoster:hostRoster(),accountHosts:accountHostsForPush(),tiers:(function(){try{return JSON.parse(localStorage.getItem('midas_live_tiers')||'null')||[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}]}catch(e){return[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}]}})(),carryProcessed:Array.isArray(meta.carryProcessed)?meta.carryProcessed:[],compMerged:Array.isArray(meta.compMerged)?meta.compMerged:[],compMergeLog:Array.isArray(meta.compMergeLog)?meta.compMergeLog:[]};
+      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[],holdings:holds,reserved:rsv,reservedAt:rsvAt,cancelledDrafts:cancelledDrafts(),sessionOverrides:sessionOverrides(),wagePayments:wagePayments(),draftSnapshot:snap,handoffs:handoffs,hostRoster:hostRoster(),accountHosts:accountHostsForPush(),tiers:(function(){try{return JSON.parse(localStorage.getItem('midas_live_tiers')||'null')||[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}]}catch(e){return[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}]}})(),carryProcessed:Array.isArray(meta.carryProcessed)?meta.carryProcessed:[],compMerged:Array.isArray(meta.compMerged)?meta.compMerged:[],compMergeLog:Array.isArray(meta.compMergeLog)?meta.compMergeLog:[]};
       var seq=++sbShopSeq;
       fetch(SB_URL+'/rest/v1/midas_data',{method:'POST',
         headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_AUTH.access_token,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
@@ -3549,6 +3555,7 @@ function adminCancelDraft(idx){
   localStorage.setItem(SB_ADMIN_DRAFTS_KEY,JSON.stringify(list));
   localStorage.setItem(SB_DRAFT_SNAP_KEY,JSON.stringify(computeDraftSnapshot()));
   sbPushShopStock(true); /* 同步取消清單 + 重計已領出預留 + 同場登記快照 */
+  renderWage();
   renderAdminDrafts();
   renderCoHostDrafts();
   showToast('已取消登記 ✓');
@@ -3747,6 +3754,133 @@ function renderAdminDrafts(){
     }
   });
   $('#adminDraftTbl').innerHTML=h;
+}
+/* ===== 主播工資結算（管理員，按日結，標記已付）=====
+   工資 = 該場主播分成（多主播平分）+ 做助手嘅助手錢；已付記錄存共用行 wagePayments，管理員發佈。 */
+var WAGE={host:'',date:''};
+function wagePayments(){var a=null;try{a=JSON.parse(localStorage.getItem(SB_WAGE_KEY)||'[]');}catch(e){}return Array.isArray(a)?a:[];}
+function wageShareFor(s,host){
+  var t=s.totals||{},amt=0,parts=[];
+  var hosts=canonHosts(s.hosts||[]);
+  if(hosts.some(function(h){return normName(h)===normName(host);})){
+    var per=(t.perHost!=null)?num(t.perHost):(hosts.length?num(t.pool)/hosts.length:0);
+    amt+=per;parts.push('主播分成');
+  }
+  if(s.hasMod&&normName(s.moderator||'')===normName(host)&&num(t.modTotal)>0){
+    amt+=num(t.modTotal);parts.push('助手');
+  }
+  return {amt:Math.round(amt*100)/100,kind:parts.join('＋')};
+}
+function wagePaidMap(){
+  var map={};
+  wagePayments().forEach(function(p){
+    (p.sessionKeys||[]).forEach(function(k){map[normName(p.host)+'|'+k]=p;});
+  });
+  return map;
+}
+function wageSessions(host,date){
+  return effectiveSessions(lsGet(K.sessions,[]))
+    .filter(function(s){return s.date===date;})
+    .map(function(s){var sh=wageShareFor(s,host);return {s:s,amt:sh.amt,kind:sh.kind,key:sessRawKey(s)};})
+    .filter(function(x){return x.kind;})
+    .sort(function(a,b){return String(a.s.time||'').localeCompare(String(b.s.time||''));});
+}
+function setWageHost(h){WAGE.host=h;renderWage();}
+function setWageDate(v){WAGE.date=v||today();renderWage();}
+function renderWage(){
+  var card=$('#wageCard');if(!card)return;
+  var admin=(typeof SB_AUTH!=='undefined'&&SB_AUTH&&sbIsAdmin(SB_AUTH.user.email));
+  card.hidden=!admin;
+  if(!admin)return;
+  if(!WAGE.date)WAGE.date=today();
+  if(!WAGE.host)WAGE.host=hostRoster()[0]||'';
+  var paid=wagePaidMap();
+  var chips=hostRoster().map(function(h){
+    var on=normName(h)===normName(WAGE.host);
+    return '<button class="btn sm '+(on?'':'line')+'" style="margin:0 6px 6px 0" onclick="setWageHost(\''+esc(h)+'\')">'+esc(h)+'</button>';
+  }).join('');
+  var rows=wageSessions(WAGE.host,WAGE.date);
+  var unpaidTotal=0,paidTotal=0;
+  var body=rows.map(function(x,i){
+    var p=paid[normName(WAGE.host)+'|'+x.key];
+    if(p)paidTotal+=x.amt;else unpaidTotal+=x.amt;
+    var t=x.s.totals||{};
+    return '<tr><td><input type="checkbox" class="wageChk" data-i="'+i+'" '+(p?'':'checked')+' style="width:20px;height:20px;vertical-align:middle"></td>'
+      +'<td><b>'+esc(x.s.time||'')+'</b> '+esc(x.s.title||'未命名場次')
+      +'<div class="mini">營業額 '+money(t.rev)+' · 淨利 '+money(t.net)+' · '+esc(x.kind)+'</div></td>'
+      +'<td class="n"><b>'+money(x.amt)+'</b><div class="mini">'+(p?'<span style="color:#15803d;font-weight:700">已付 '+esc(String(p.paidAt||'').slice(0,10))+'</span>':'<span style="color:#c0392b;font-weight:700">未付</span>')+'</div></td></tr>';
+  }).join('');
+  $('#wageBody').innerHTML=
+    '<div>'+chips+'</div>'
+    +'<div class="row field"><div><label>結算日期（按日結）</label><input type="date" value="'+esc(WAGE.date)+'" onchange="setWageDate(this.value)"></div></div>'
+    +(rows.length?'<table><tr><th></th><th>'+esc(WAGE.host)+' · '+esc(WAGE.date)+' 場次</th><th class="n">工資</th></tr>'+body+'</table>'
+      +'<div class="tot strong"><span>未付合計</span><b>'+money(unpaidTotal)+'</b></div>'
+      +(paidTotal?'<div class="tot sub"><span>已付合計</span><b>'+money(paidTotal)+'</b></div>':'')
+      :'<div class="empty">'+esc(WAGE.host)+' 喺 '+esc(WAGE.date)+' 冇已結算場次</div>')
+    +'<div class="row" style="margin-top:10px">'
+    +'<button class="btn line" onclick="printWageSlip()">🖨 生成工資結算單</button>'
+    +'<button class="btn gold" onclick="markWagePaid()">✓ 標記已付</button></div>'
+    +(paidTotal?'<button class="btn ghost full sm" style="margin-top:8px" onclick="unmarkWagePaid()">撤銷呢日已付標記</button>':'')
+    +'<p class="hint">剔選要結嘅場次（未付自動剔好）。工資＝主播分成＋助手錢；標記已付只記錄付款狀態，唔改場次結算數字。</p>';
+}
+function wageSelected(){
+  var rows=wageSessions(WAGE.host,WAGE.date),out=[];
+  Array.prototype.forEach.call(document.querySelectorAll('.wageChk'),function(c){
+    if(c.checked&&rows[num(c.getAttribute('data-i'))])out.push(rows[num(c.getAttribute('data-i'))]);
+  });
+  return out;
+}
+function printWageSlip(){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  var sel=wageSelected();
+  if(!sel.length){alert('請先剔選要結算嘅場次');return;}
+  var paid=wagePaidMap(),total=0;
+  var rows=sel.map(function(x){
+    total+=x.amt;var t=x.s.totals||{};
+    var p=paid[normName(WAGE.host)+'|'+x.key];
+    return '<tr><td>'+esc(x.s.date)+' '+esc(x.s.time||'')+'<br>'+esc(x.s.title||'未命名場次')+'</td>'
+      +'<td style="text-align:right">'+money(t.rev)+'</td><td style="text-align:right">'+money(t.net)+'</td>'
+      +'<td>'+esc(x.kind)+(p?'<br>已付 '+esc(String(p.paidAt||'').slice(0,10)):'')+'</td>'
+      +'<td style="text-align:right"><b>'+money(x.amt)+'</b></td></tr>';
+  }).join('');
+  $('#printSheet').innerHTML='<div class="pwrap">'
+    +'<h3>Midas Studio　主播工資結算單</h3>'
+    +'<div class="ph"><b>直播主：'+esc(WAGE.host)+'</b>　｜　<b>結算日期：'+esc(WAGE.date)+'</b>　｜　列印日期：'+today()+'</div>'
+    +'<div style="border-top:2px solid #6b46c1;margin:0 0 8px"></div>'
+    +'<table><tr><th>場次</th><th style="text-align:right">營業額</th><th style="text-align:right">淨利</th><th>類別</th><th style="text-align:right">工資</th></tr>'
+    +rows+'</table>'
+    +'<div class="ptot big"><span>工資合計（'+sel.length+' 場）</span><span>'+money(total)+'</span></div>'
+    +'<div class="sign"><span>直播主簽收：______________</span><span>公司：______________</span></div>'
+    +'</div>';
+  setTimeout(function(){window.print();},80);
+}
+function markWagePaid(){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  var paid=wagePaidMap();
+  var sel=wageSelected().filter(function(x){return !paid[normName(WAGE.host)+'|'+x.key];});
+  if(!sel.length){alert('剔選嘅場次已經標記已付，或者未剔選');return;}
+  var total=sel.reduce(function(a,x){return a+x.amt;},0);
+  showConfirmModal('標記已付？\n\n'+WAGE.host+' · '+WAGE.date+'\n'+sel.length+' 場，工資合計 '+money(total),function(){
+    var list=wagePayments();
+    list.push({id:uid(),host:WAGE.host,date:WAGE.date,sessionKeys:sel.map(function(x){return x.key;}),
+      amount:Math.round(total*100)/100,paidAt:new Date().toISOString(),by:SB_AUTH.user.email});
+    localStorage.setItem(SB_WAGE_KEY,JSON.stringify(list));
+    sbPushShopStock(true);
+    renderWage();
+    showToast('已標記已付：'+WAGE.host+' '+money(total));
+  });
+}
+function unmarkWagePaid(){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  showConfirmModal('撤銷已付標記？\n\n'+WAGE.host+' · '+WAGE.date+' 呢日嘅已付記錄會刪走，變返未付。',function(){
+    var list=wagePayments().filter(function(p){
+      return !(normName(p.host)===normName(WAGE.host)&&p.date===WAGE.date);
+    });
+    localStorage.setItem(SB_WAGE_KEY,JSON.stringify(list));
+    sbPushShopStock(true);
+    renderWage();
+    showToast('已撤銷已付標記');
+  });
 }
 function renderRec(){
   var ss=effectiveSessions(lsGet(K.sessions,[]));
