@@ -427,7 +427,7 @@ tr.hostrow td:first-child{border-left:5px solid #999}
   <section id="p-wage" hidden>
     <div class="card" id="wageCard">
       <h2>💰 主播工資結算 <span class="pill">管理員 · 按日結</span></h2>
-      <p class="hint" style="margin-top:0">揀直播主同日期，剔選嗰日嘅場次，生成工資結算單，或者標記已付。</p>
+      <p class="hint" style="margin-top:0">揀直播主就 show 晒佢全部場次（已付／未付），剔選要結嘅場，生成工資結算單或者標記已付。</p>
       <div id="wageBody"></div>
     </div>
   </section>
@@ -3786,53 +3786,54 @@ function wagePaidMap(){
   });
   return map;
 }
-function wageSessions(host,date){
+function wageSessions(host){
   return effectiveSessions(lsGet(K.sessions,[]))
-    .filter(function(s){return s.date===date;})
     .map(function(s){var sh=wageShareFor(s,host);return {s:s,amt:sh.amt,kind:sh.kind,key:sessRawKey(s)};})
     .filter(function(x){return x.kind;})
-    .sort(function(a,b){return String(a.s.time||'').localeCompare(String(b.s.time||''));});
+    .sort(function(a,b){return String(b.s.date||'').localeCompare(String(a.s.date||''))||String(b.s.time||'').localeCompare(String(a.s.time||''));});
 }
 function setWageHost(h){WAGE.host=h;renderWage();}
 function setWageDate(v){WAGE.date=v||today();renderWage();}
 function renderWage(){
   var card=$('#wageCard');if(!card)return;
   var admin=(typeof SB_AUTH!=='undefined'&&SB_AUTH&&sbIsAdmin(SB_AUTH.user.email));
-  card.hidden=!admin;
   if(!admin)return;
-  if(!WAGE.date)WAGE.date=today();
   if(!WAGE.host)WAGE.host=hostRoster()[0]||'';
   var paid=wagePaidMap();
   var chips=hostRoster().map(function(h){
     var on=normName(h)===normName(WAGE.host);
     return '<button class="btn sm '+(on?'':'line')+'" style="margin:0 6px 6px 0" onclick="setWageHost(\''+esc(h)+'\')">'+esc(h)+'</button>';
   }).join('');
-  var rows=wageSessions(WAGE.host,WAGE.date);
-  var unpaidTotal=0,paidTotal=0;
+  var rows=wageSessions(WAGE.host);
+  var unpaidN=0,unpaidTotal=0,paidN=0,paidTotal=0,lastDate='';
   var body=rows.map(function(x,i){
     var p=paid[normName(WAGE.host)+'|'+x.key];
-    if(p)paidTotal+=x.amt;else unpaidTotal+=x.amt;
+    if(p){paidN++;paidTotal+=x.amt;}else{unpaidN++;unpaidTotal+=x.amt;}
     var t=x.s.totals||{};
-    return '<tr><td><input type="checkbox" class="wageChk" data-i="'+i+'" '+(p?'':'checked')+' style="width:20px;height:20px;vertical-align:middle"></td>'
+    var head='';
+    if(x.s.date!==lastDate){lastDate=x.s.date;
+      head='<tr><td colspan="3" style="background:#f3efff;font-weight:700">'+esc(x.s.date||'未有日期')+'</td></tr>';}
+    return head+'<tr><td style="width:38px;text-align:center"><input type="checkbox" class="wageChk" data-i="'+i+'" '+(p?'':'checked')
+      +' style="width:26px;height:26px;accent-color:#6b46c1;cursor:pointer;vertical-align:middle"></td>'
       +'<td><b>'+esc(x.s.time||'')+'</b> '+esc(x.s.title||'未命名場次')
       +'<div class="mini">營業額 '+money(t.rev)+' · 淨利 '+money(t.net)+' · '+esc(x.kind)+'</div></td>'
       +'<td class="n"><b>'+money(x.amt)+'</b><div class="mini">'+(p?'<span style="color:#15803d;font-weight:700">已付 '+esc(String(p.paidAt||'').slice(0,10))+'</span>':'<span style="color:#c0392b;font-weight:700">未付</span>')+'</div></td></tr>';
   }).join('');
   $('#wageBody').innerHTML=
     '<div>'+chips+'</div>'
-    +'<div class="row field"><div><label>結算日期（按日結）</label><input type="date" value="'+esc(WAGE.date)+'" onchange="setWageDate(this.value)"></div></div>'
-    +(rows.length?'<table><tr><th></th><th>'+esc(WAGE.host)+' · '+esc(WAGE.date)+' 場次</th><th class="n">工資</th></tr>'+body+'</table>'
-      +'<div class="tot strong"><span>未付合計</span><b>'+money(unpaidTotal)+'</b></div>'
-      +(paidTotal?'<div class="tot sub"><span>已付合計</span><b>'+money(paidTotal)+'</b></div>':'')
-      :'<div class="empty">'+esc(WAGE.host)+' 喺 '+esc(WAGE.date)+' 冇已結算場次</div>')
+    +(rows.length
+      ?'<div class="tot strong"><span>'+esc(WAGE.host)+' 全部 '+rows.length+' 場</span><b>未付 '+unpaidN+' 場 · '+money(unpaidTotal)+'</b></div>'
+       +(paidN?'<div class="tot sub"><span>已付 '+paidN+' 場</span><b>'+money(paidTotal)+'</b></div>':'')
+       +'<table><tr><th></th><th>場次（新至舊）</th><th class="n">工資</th></tr>'+body+'</table>'
+      :'<div class="empty">'+esc(WAGE.host)+' 喺系統入面未有已結算場次</div>')
     +'<div class="row" style="margin-top:10px">'
     +'<button class="btn line" onclick="printWageSlip()">🖨 生成工資結算單</button>'
     +'<button class="btn gold" onclick="markWagePaid()">✓ 標記已付</button></div>'
-    +(paidTotal?'<button class="btn ghost full sm" style="margin-top:8px" onclick="unmarkWagePaid()">撤銷呢日已付標記</button>':'')
-    +'<p class="hint">剔選要結嘅場次（未付自動剔好）。工資＝主播分成＋助手錢；標記已付只記錄付款狀態，唔改場次結算數字。</p>';
+    +(paidN?'<button class="btn ghost full sm" style="margin-top:8px" onclick="unmarkWagePaid()">撤銷剔選場次嘅已付標記</button>':'')
+    +'<p class="hint">揀主播就 show 晒佢全部場次，唔使揀日子；未付自動剔好，剔邊幾場就結邊幾場。工資＝主播分成＋助手錢；標記已付只記錄付款狀態，唔改場次結算數字。</p>';
 }
 function wageSelected(){
-  var rows=wageSessions(WAGE.host,WAGE.date),out=[];
+  var rows=wageSessions(WAGE.host),out=[];
   Array.prototype.forEach.call(document.querySelectorAll('.wageChk'),function(c){
     if(c.checked&&rows[num(c.getAttribute('data-i'))])out.push(rows[num(c.getAttribute('data-i'))]);
   });
@@ -3853,7 +3854,7 @@ function printWageSlip(){
   }).join('');
   $('#printSheet').innerHTML='<div class="pwrap">'
     +'<h3>Midas Studio　主播工資結算單</h3>'
-    +'<div class="ph"><b>直播主：'+esc(WAGE.host)+'</b>　｜　<b>結算日期：'+esc(WAGE.date)+'</b>　｜　列印日期：'+today()+'</div>'
+    +'<div class="ph"><b>直播主：'+esc(WAGE.host)+'</b>　｜　<b>場次日期：'+esc(sel[sel.length-1].s.date||'')+(sel[0].s.date!==sel[sel.length-1].s.date?' 至 '+esc(sel[0].s.date||''):'')+'</b>　｜　列印日期：'+today()+'</div>'
     +'<div style="border-top:2px solid #6b46c1;margin:0 0 8px"></div>'
     +'<table><tr><th>場次</th><th style="text-align:right">營業額</th><th style="text-align:right">淨利</th><th>類別</th><th style="text-align:right">工資</th></tr>'
     +rows+'</table>'
@@ -3868,10 +3869,14 @@ function markWagePaid(){
   var sel=wageSelected().filter(function(x){return !paid[normName(WAGE.host)+'|'+x.key];});
   if(!sel.length){alert('剔選嘅場次已經標記已付，或者未剔選');return;}
   var total=sel.reduce(function(a,x){return a+x.amt;},0);
-  showConfirmModal('標記已付？\n\n'+WAGE.host+' · '+WAGE.date+'\n'+sel.length+' 場，工資合計 '+money(total),function(){
-    var list=wagePayments();
-    list.push({id:uid(),host:WAGE.host,date:WAGE.date,sessionKeys:sel.map(function(x){return x.key;}),
-      amount:Math.round(total*100)/100,paidAt:new Date().toISOString(),by:SB_AUTH.user.email});
+  showConfirmModal('標記已付？\n\n'+WAGE.host+'\n'+sel.length+' 場，工資合計 '+money(total),function(){
+    var list=wagePayments(),byDate={};
+    sel.forEach(function(x){var d=x.s.date||'';(byDate[d]=byDate[d]||[]).push(x);});
+    Object.keys(byDate).forEach(function(d){
+      var g=byDate[d],gt=g.reduce(function(a,x){return a+x.amt;},0);
+      list.push({id:uid(),host:WAGE.host,date:d,sessionKeys:g.map(function(x){return x.key;}),
+        amount:Math.round(gt*100)/100,paidAt:new Date().toISOString(),by:SB_AUTH.user.email});
+    });
     localStorage.setItem(SB_WAGE_KEY,JSON.stringify(list));
     sbPushShopStock(true);
     renderWage();
@@ -3880,10 +3885,17 @@ function markWagePaid(){
 }
 function unmarkWagePaid(){
   if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
-  showConfirmModal('撤銷已付標記？\n\n'+WAGE.host+' · '+WAGE.date+' 呢日嘅已付記錄會刪走，變返未付。',function(){
-    var list=wagePayments().filter(function(p){
-      return !(normName(p.host)===normName(WAGE.host)&&p.date===WAGE.date);
-    });
+  var paid=wagePaidMap();
+  var sel=wageSelected().filter(function(x){return paid[normName(WAGE.host)+'|'+x.key];});
+  if(!sel.length){alert('請先剔選要撤銷已付標記嘅場次');return;}
+  showConfirmModal('撤銷已付標記？\n\n'+WAGE.host+' 剔選嘅 '+sel.length+' 場會變返未付。',function(){
+    var keys={};sel.forEach(function(x){keys[x.key]=1;});
+    var list=wagePayments().map(function(p){
+      if(normName(p.host)!==normName(WAGE.host))return p;
+      var rest=(p.sessionKeys||[]).filter(function(k){return !keys[k];});
+      if(rest.length===(p.sessionKeys||[]).length)return p;
+      return Object.assign({},p,{sessionKeys:rest});
+    }).filter(function(p){return (p.sessionKeys||[]).length;});
     localStorage.setItem(SB_WAGE_KEY,JSON.stringify(list));
     sbPushShopStock(true);
     renderWage();
