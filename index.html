@@ -3782,7 +3782,7 @@ function wageShareFor(s,host){
   var hosts=canonHosts(s.hosts||[]);
   if(hosts.some(function(h){return normName(h)===normName(host);})){
     var per=(t.perHost!=null)?num(t.perHost):(hosts.length?num(t.pool)/hosts.length:0);
-    amt+=per;parts.push(per<0?'虧損扣減':'主播分成');
+    amt+=per;parts.push((per<0?'虧損扣減 ':'主播分成 ')+(num(t.pct)||30)+'%');
   }
   if(s.hasMod&&normName(s.moderator||'')===normName(host)&&num(t.modTotal)>0){
     amt+=num(t.modTotal);parts.push('助手');
