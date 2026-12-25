@@ -697,7 +697,13 @@ function effectiveSessions(list){
       c._recordFixed=true;
     }
     if(o)c._override=true;
-    if(o&&o.pct!=null&&c.totals){var net=num(c.totals.net);c.totals.pct=num(o.pct);c.totals.pool=net>0?net*num(o.pct)/100:0;c.totals.modTotal=c.hasMod?c.totals.pool*20/100+(net>=10000?net*5/100:0):0;c.totals.own=net-c.totals.pool-c.totals.modTotal;}
+    if(o&&o.pct!=null&&c.totals){var net=num(c.totals.net);c.totals.pct=num(o.pct);c.totals.pool=net*num(o.pct)/100;c.totals.modTotal=c.hasMod?(c.totals.pool>0?c.totals.pool*20/100:0)+(net>=10000?net*5/100:0):0;c.totals.own=net-c.totals.pool-c.totals.modTotal;}
+    /* 舊記錄虧損場：主播承擔分成%（存檔時 pool 記咗 0，顯示/工資時補計） */
+    if(c.totals&&num(c.totals.net)<0&&num(c.totals.pool)===0){
+      var lp=num(c.totals.pct)||30;
+      c.totals.pool=Math.round(num(c.totals.net)*lp)/100;
+      c.totals.own=Math.round((num(c.totals.net)-c.totals.pool-num(c.totals.modTotal))*100)/100;
+    }
     if(c.totals&&c.hosts&&c.hosts.length)c.totals.perHost=num(c.totals.pool)/c.hosts.length;
     return c;
   });
@@ -1273,12 +1279,12 @@ function calc(){
   var other=0;S.others.forEach(function(o){other+=num(o.amt);});
   var net=rev-soldCost-fee-other;
   var t=pickTier(net);
-  var pool=net>0?net*num(t.pct)/100:0;
+  var pool=net*num(t.pct)/100; /* 虧損：主播按分成%承擔（負數），公司扣返 */
   var nHost=S.hosts.length;
   var perHost=nHost?pool/nHost:0;
   var modBase=0,modBonus=0;
   if(S.hasMod){
-    modBase=pool*MOD_PCT/100;
+    modBase=pool>0?pool*MOD_PCT/100:0;
     if(net>=MOD_BONUS_NET)modBonus=net*MOD_BONUS_PCT/100;
   }
   var modTotal=modBase+modBonus;
@@ -3776,7 +3782,7 @@ function wageShareFor(s,host){
   var hosts=canonHosts(s.hosts||[]);
   if(hosts.some(function(h){return normName(h)===normName(host);})){
     var per=(t.perHost!=null)?num(t.perHost):(hosts.length?num(t.pool)/hosts.length:0);
-    amt+=per;parts.push('主播分成');
+    amt+=per;parts.push(per<0?'虧損扣減':'主播分成');
   }
   if(s.hasMod&&normName(s.moderator||'')===normName(host)&&num(t.modTotal)>0){
     amt+=num(t.modTotal);parts.push('助手');
@@ -3821,7 +3827,7 @@ function renderWage(){
       +' ></td>'
       +'<td><b>'+esc(x.s.time||'')+'</b> '+esc(x.s.title||'未命名場次')
       +'<div class="mini">營業額 '+money(t.rev)+' · 淨利 '+money(t.net)+' · '+esc(x.kind)+'</div></td>'
-      +'<td class="n"><b>'+money(x.amt)+'</b><div class="mini">'+(p?'<span style="color:#15803d;font-weight:700">已付 '+esc(String(p.paidAt||'').slice(0,10))+'</span>':'<span style="color:#c0392b;font-weight:700">未付</span>')+'</div></td></tr>';
+      +'<td class="n"><b'+(x.amt<0?' style="color:#c0392b"':'')+'>'+money(x.amt)+'</b><div class="mini">'+(p?'<span style="color:#15803d;font-weight:700">已付 '+esc(String(p.paidAt||'').slice(0,10))+'</span>':'<span style="color:#c0392b;font-weight:700">未付</span>')+'</div></td></tr>';
   }).join('');
   $('#wageBody').innerHTML=
     '<div>'+chips+'</div>'
@@ -4112,9 +4118,9 @@ function confirmFixRecord(){
   var rev=num(t0.rev),fee=num(t0.fee),other=num(t0.other);
   var net=Math.round((rev-soldCost-fee-other)*100)/100;
   var pct=num(t0.pct);
-  var pool=net>0?Math.round(net*pct)/100:0;
+  var pool=Math.round(net*pct)/100;
   var modBase=0,modBonus=0;
-  if(eff.hasMod){modBase=pool*20/100;if(net>=10000)modBonus=net*5/100;}
+  if(eff.hasMod){modBase=pool>0?pool*20/100:0;if(net>=10000)modBonus=net*5/100;}
   var modTotal=modBase+modBonus;
   var nHost=(eff.hosts||[]).length;
   var totals={rev:rev,costIn:Math.round(costIn*100)/100,unsoldCost:Math.round(unsoldCost*100)/100,unsoldPcs:unsoldPcs,
