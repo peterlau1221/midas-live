@@ -150,6 +150,10 @@ tr.hostrow td:first-child{border-left:5px solid #999}
 .pwrap .big{font-size:13px;font-weight:800;border-bottom:1.5px solid #333;padding-top:6px}
 .pwrap .sec{margin-top:14px;font-size:11px;font-weight:800;color:#444;border-left:3px solid #6b46c1;padding-left:6px}
 .pwrap .sign{margin-top:26px;font-size:10.5px;color:#555;display:flex;justify-content:space-between}
+
+.wageChk{appearance:none;-webkit-appearance:none;width:28px;height:28px;border:3px solid #6b46c1;border-radius:7px;background:#fff;cursor:pointer;vertical-align:middle;position:relative;margin:0}
+.wageChk:checked{background:#6b46c1}
+.wageChk:checked::after{content:"✓";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;font-weight:900;line-height:1}
 </style>
 </head>
 <body>
@@ -3814,7 +3818,7 @@ function renderWage(){
     if(x.s.date!==lastDate){lastDate=x.s.date;
       head='<tr><td colspan="3" style="background:#f3efff;font-weight:700">'+esc(x.s.date||'未有日期')+'</td></tr>';}
     return head+'<tr><td style="width:38px;text-align:center"><input type="checkbox" class="wageChk" data-i="'+i+'" '+(p?'':'checked')
-      +' style="width:26px;height:26px;accent-color:#6b46c1;cursor:pointer;vertical-align:middle"></td>'
+      +' ></td>'
       +'<td><b>'+esc(x.s.time||'')+'</b> '+esc(x.s.title||'未命名場次')
       +'<div class="mini">營業額 '+money(t.rev)+' · 淨利 '+money(t.net)+' · '+esc(x.kind)+'</div></td>'
       +'<td class="n"><b>'+money(x.amt)+'</b><div class="mini">'+(p?'<span style="color:#15803d;font-weight:700">已付 '+esc(String(p.paidAt||'').slice(0,10))+'</span>':'<span style="color:#c0392b;font-weight:700">未付</span>')+'</div></td></tr>';
