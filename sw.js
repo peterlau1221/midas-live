@@ -1,6 +1,6 @@
 /* Midas 直播記錄 service worker
    HTML 用 network-first：有網一定拎最新版，唔會卡住舊版；離線先用快取。 */
-var CACHE = 'midas-live-v1';
+var CACHE = 'midas-live-v2-20261225';
 var CORE = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
