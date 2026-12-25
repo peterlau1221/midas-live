@@ -3852,7 +3852,7 @@ function printWageSlip(){
     total+=x.amt;var t=x.s.totals||{};
     var p=paid[normName(WAGE.host)+'|'+x.key];
     return '<tr><td>'+esc(x.s.date)+' '+esc(x.s.time||'')+'<br>'+esc(x.s.title||'未命名場次')+'</td>'
-      +'<td style="text-align:right">'+money(t.rev)+'</td><td style="text-align:right">'+money(t.net)+'</td>'
+      +'<td style="text-align:right;padding-right:14px">'+money(t.rev)+'</td><td style="text-align:right;padding-right:14px">'+money(t.net)+'</td>'
       +'<td>'+esc(x.kind)+(p?'<br>已付 '+esc(String(p.paidAt||'').slice(0,10)):'')+'</td>'
       +'<td style="text-align:right"><b>'+money(x.amt)+'</b></td></tr>';
   }).join('');
@@ -3860,7 +3860,7 @@ function printWageSlip(){
     +'<h3>Midas Studio　主播工資結算單</h3>'
     +'<div class="ph"><b>直播主：'+esc(WAGE.host)+'</b>　｜　<b>場次日期：'+esc(sel[sel.length-1].s.date||'')+(sel[0].s.date!==sel[sel.length-1].s.date?' 至 '+esc(sel[0].s.date||''):'')+'</b>　｜　列印日期：'+today()+'</div>'
     +'<div style="border-top:2px solid #6b46c1;margin:0 0 8px"></div>'
-    +'<table><tr><th>場次</th><th style="text-align:right">營業額</th><th style="text-align:right">淨利</th><th>類別</th><th style="text-align:right">工資</th></tr>'
+    +'<table><tr><th>場次</th><th style="text-align:right;padding-right:14px">營業額</th><th style="text-align:right;padding-right:14px">淨利</th><th>類別</th><th style="text-align:right">工資</th></tr>'
     +rows+'</table>'
     +'<div class="ptot big"><span>工資合計（'+sel.length+' 場）</span><span>'+money(total)+'</span></div>'
     +'<div class="sign"><span>直播主簽收：______________</span><span>公司：______________</span></div>'
