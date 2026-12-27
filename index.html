@@ -443,7 +443,7 @@ tr.hostrow td:first-child{border-left:5px solid #999}
   <section id="p-set" hidden>
     <div class="card">
       <h2>主播分成階梯</h2>
-      <p class="hint" style="margin-top:0;margin-bottom:10px">按「淨利」落檔：淨利達到該門檻，主播分成池按該比例計。最後一檔適用以上所有金額。</p>
+      <p class="hint" style="margin-top:0;margin-bottom:10px">邊際階梯：首 $6,000 抽 30%、$6,000–$10,000 部分抽 40%、超出 $10,000 部分抽 50%（每一檔只計嗰段金額，唔係全額跳級）。虧損主播承擔 30%。</p>
       <table id="tierTbl"></table>
       <button class="btn ghost full sm" style="margin-top:10px" onclick="addTier()">＋ 加一檔</button>
     </div>
@@ -1109,7 +1109,7 @@ function settleImage(rec){
     g.fillStyle='#ffffff';g.font='36px sans-serif';
     g.fillText((rec.date||'')+' '+(rec.time||'')+'  '+((rec.hosts||[]).join('、')||''),W/2,165);
     var rows=[['銷售總額',t.rev],['貨品成本',(t.soldCost||0)],['淨利',t.net],
-      ['主播池（'+(t.pct||0)+'%）',t.pool],['每位主播',t.perHost]];
+      ['主播池（'+(t.marginal?('邊際階梯 有效'+effPct(num(t.net),num(t.pool))+'%'):((t.pct||0)+'%'))+'）',t.pool],['每位主播',t.perHost]];
     if(rec.hasMod)rows.push(['助手',t.modTotal]);
     rows.push(['公司所得',t.own]);
     g.textAlign='left';var y=260;
@@ -1259,6 +1259,24 @@ function pickTier(net){
   ts.forEach(function(t){if(net>=num(t.min))p=t;});
   return p;
 }
+/* 邊際階梯分成（2026-12-27 Peter哥批准）：每一檔只計嗰段淨利，
+   首6000抽30%、6000-10000部分40%、超出10000部分50%；虧損主播承擔首檔%（30%） */
+function marginalPool(net){
+  var ts=TIERS.slice().sort(function(a,b){return num(a.min)-num(b.min);});
+  if(!ts.length)return 0;
+  if(net<=0)return net*num(ts[0].pct)/100;
+  var pool=0;
+  for(var i=0;i<ts.length;i++){
+    var lo=num(ts[i].min), hi=(i+1<ts.length)?num(ts[i+1].min):Infinity;
+    if(net>lo)pool+=(Math.min(net,hi)-lo)*num(ts[i].pct)/100;
+  }
+  return pool;
+}
+function effPct(net,pool){return net?Math.round(pool/net*10000)/100:0;}
+function poolLabel(net,pool,marginal,pct){
+  if(net<0)return '虧損扣減 '+(num(pct)||30)+'%';
+  return marginal?('邊際階梯（有效 '+effPct(net,pool)+'%）'):('淨利 × '+(num(pct)||30)+'%');
+}
 function unsoldQty(gid){return num(S.unsold[gid]);}
 function calc(){
   var costIn=0,pcs=0,costLate=0,lateN=0;
@@ -1280,7 +1298,7 @@ function calc(){
   var other=0;S.others.forEach(function(o){other+=num(o.amt);});
   var net=rev-soldCost-fee-other;
   var t=pickTier(net);
-  var pool=net*num(t.pct)/100; /* 虧損：主播按分成%承擔（負數），公司扣返 */
+  var pool=marginalPool(net); /* 邊際階梯；虧損主播承擔30%（負數） */
   var nHost=S.hosts.length;
   var perHost=nHost?pool/nHost:0;
   var modBase=0,modBonus=0;
@@ -1292,7 +1310,7 @@ function calc(){
   return {rev:rev,costIn:costIn,unsoldCost:unsoldCost,unsoldPcs:unsoldPcs,soldCost:soldCost,
           pcs:pcs,fee:fee,other:other,net:net,t:t,pool:pool,nHost:nHost,perHost:perHost,
           modBase:modBase,modBonus:modBonus,modTotal:modTotal,
-          own:net-pool-modTotal,items:S.goods.length,costLate:costLate,lateN:lateN};
+          own:net-pool-modTotal,marginal:1,effPct:effPct(net,pool),items:S.goods.length,costLate:costLate,lateN:lateN};
 }
 
 /* ============ 分頁 ============ */
@@ -3424,7 +3442,7 @@ function renderSum(){
   $('#sFee').textContent=money(c.fee);
   $('#sOther').textContent=money(c.other);
   $('#sNet').textContent=money(c.net);
-  $('#sPct').textContent='（淨利 '+money(c.t.min)+' 起 → '+c.t.pct+'%）';
+  $('#sPct').textContent='（'+poolLabel(c.net,c.pool,1,c.t.pct)+'）';
   $('#sPool').textContent=money(c.pool);
 
   var hs='';
@@ -3452,7 +3470,7 @@ function renderSum(){
   $('#sOwn').textContent=money(c.own);
 
   var b=$('#tierBadge');
-  b.textContent=c.t.pct+'% 檔';
+  b.textContent=c.net<0?'虧損扣減 30%':'邊際階梯 有效'+c.effPct+'%';
   b.className='badge'+(c.net>=MOD_BONUS_NET?' g':'');
   if(c.net<0){$('#sNet').parentNode.classList.add('neg');}else{$('#sNet').parentNode.classList.remove('neg');}
 }
@@ -3479,7 +3497,7 @@ function settle(){
   if(!c.rev){alert('未填銷售總額，唔可以結算');return;}
   if(!c.nHost&&!confirm('未指定直播主，照樣存檔？'))return;
   var msg='確定存檔本場？\n\n銷售總額：'+money(c.rev)+'\n淨利：'+money(c.net)+
-          '\n主播池（'+c.t.pct+'%）：'+money(c.pool)+
+          '\n主播池（'+poolLabel(c.net,c.pool,1,c.t.pct)+'）：'+money(c.pool)+
           (c.nHost?'\n每位主播：'+money(c.perHost):'')+
           (S.hasMod?'\n助手：'+money(c.modTotal):'')+
           '\n公司所得：'+money(c.own);
@@ -3488,7 +3506,7 @@ function settle(){
   var rec=JSON.parse(JSON.stringify(S));
   rec.savedAt=new Date().toISOString();
   rec.totals={rev:c.rev,costIn:c.costIn,costLate:c.costLate,lateN:c.lateN,unsoldCost:c.unsoldCost,unsoldPcs:c.unsoldPcs,soldCost:c.soldCost,
-              fee:c.fee,other:c.other,net:c.net,pct:c.t.pct,pool:c.pool,
+              fee:c.fee,other:c.other,net:c.net,pct:c.effPct,marginal:1,effPct:c.effPct,pool:c.pool,
               perHost:c.perHost,modTotal:c.modTotal,modBase:c.modBase,modBonus:c.modBonus,own:c.own};
   ss.unshift(rec);
   lsSet(K.sessions,ss);
@@ -3783,7 +3801,7 @@ function wageShareFor(s,host){
   var hosts=canonHosts(s.hosts||[]);
   if(hosts.some(function(h){return normName(h)===normName(host);})){
     var per=(t.perHost!=null)?num(t.perHost):(hosts.length?num(t.pool)/hosts.length:0);
-    amt+=per;parts.push((per<0?'虧損扣減 ':'主播分成 ')+(num(t.pct)||30)+'%');
+    amt+=per;parts.push(per<0?('虧損扣減 '+(num(t.pct)||30)+'%'):(t.marginal?('主播分成（邊際階梯 有效'+effPct(num(t.net),num(t.pool))+'%）'):('主播分成 '+(num(t.pct)||30)+'%')));
   }
   if(s.hasMod&&normName(s.moderator||'')===normName(host)&&num(t.modTotal)>0){
     amt+=num(t.modTotal);parts.push('助手');
@@ -3990,7 +4008,7 @@ function renderRecDetail(ss){
     '<div class="tot"><span>－ 平台費</span><b>'+money(c.fee)+'</b></div>'+
     '<div class="tot"><span>－ 其他支出</span><b>'+money(c.other)+'</b></div>'+
     '<div class="tot strong"><span>淨利</span><b>'+money(c.net)+'</b></div>'+
-    '<div class="tot"><span>主播池 <span class="mini">（淨利 × '+c.t.pct+'%）</span></span><b>'+money(c.pool)+'</b></div>'+
+    '<div class="tot"><span>主播池 <span class="mini">（'+poolLabel(c.net,c.pool,c.marginal,c.t.pct)+'）</span></span><b>'+money(c.pool)+'</b></div>'+
     hs+mb+
     '<div class="tot" style="border-top:1px solid var(--line);padding-top:9px"><span><b>公司所得</b></span><b>'+money(c.own)+'</b></div>'+
     '<div class="sep"></div>'+
@@ -4119,13 +4137,14 @@ function confirmFixRecord(){
   var rev=num(t0.rev),fee=num(t0.fee),other=num(t0.other);
   var net=Math.round((rev-soldCost-fee-other)*100)/100;
   var pct=num(t0.pct);
-  var pool=Math.round(net*pct)/100;
+  var pool=t0.marginal?Math.round(marginalPool(net)*100)/100:Math.round(net*pct)/100;
+  if(t0.marginal)pct=effPct(net,pool);
   var modBase=0,modBonus=0;
   if(eff.hasMod){modBase=pool>0?pool*20/100:0;if(net>=10000)modBonus=net*5/100;}
   var modTotal=modBase+modBonus;
   var nHost=(eff.hosts||[]).length;
   var totals={rev:rev,costIn:Math.round(costIn*100)/100,unsoldCost:Math.round(unsoldCost*100)/100,unsoldPcs:unsoldPcs,
-    soldCost:Math.round(soldCost*100)/100,pcs:pcs,fee:fee,other:other,net:net,pct:pct,pool:pool,
+    soldCost:Math.round(soldCost*100)/100,pcs:pcs,fee:fee,other:other,net:net,pct:pct,marginal:t0.marginal?1:0,effPct:t0.marginal?pct:0,pool:pool,
     perHost:nHost?pool/nHost:0,modBase:modBase,modBonus:modBonus,modTotal:modTotal,
     own:Math.round((net-pool-modTotal)*100)/100,costLate:costLate,lateN:lateN};
   showConfirmModal('確認修正結算？\n\n貨品成本 '+money(totals.costIn)+'，已售成本 '+money(totals.soldCost)+'\n淨利 '+money(net)+'，主播池 '+money(pool)+'\n\n只改記錄，唔自動郁庫存／持有／扣減。',function(){
@@ -4370,7 +4389,7 @@ function dataOf(rec){
     fee:num(t.fee),other:num(t.other),net:num(t.net),pool:num(t.pool),
     nHost:(rec.hosts||[]).length,perHost:num(t.perHost),
     modBase:num(t.modBase),modBonus:num(t.modBonus),modTotal:num(t.modTotal),
-    own:num(t.own),items:(rec.goods||[]).length,pcs:pcs,t:{pct:num(t.pct)},
+    own:num(t.own),marginal:t.marginal?1:0,effPct:num(t.effPct),items:(rec.goods||[]).length,pcs:pcs,t:{pct:num(t.pct)},
     unsoldCost:unsoldCost,unsoldPcs:unsoldPcs,soldCost:soldCost};
 }
 function goodsRows(rec){
@@ -4473,7 +4492,7 @@ function printB(rec){
     others+
     '<div class="ptot big"><span>淨利</span><span>'+money(c.net)+'</span></div>'+
     '<div class="sec">二、分帳</div>'+
-    '<div class="ptot"><span>主播分成池（淨利 × '+c.t.pct+'%）</span><span>'+money(c.pool)+'</span></div>'+
+    '<div class="ptot"><span>主播分成池（'+poolLabel(c.net,c.pool,c.marginal,c.t.pct)+'）</span><span>'+money(c.pool)+'</span></div>'+
     hs+
     mb+
     '<div class="ptot big"><span>公司所得</span><span>'+money(c.own)+'</span></div>'+
