@@ -75,7 +75,17 @@ function findOverlap(settlements,cand,excludeId){
     return s.id!==excludeId&&(s.tenancyId===cand.tenancyId||(s.slot===cand.slot&&s.owner===cand.owner))&&overlaps(cand.from,cand.to,s.from,s.to);
   });
 }
+function isPct(t){return t&&t.rentType==='百分比';}
+function rentLabel(t){return isPct(t)?('營業額 '+num(t.rentPct)+'%（月尾結數收）'):(t.rent==null?'待補':fmt(t.rent));}
 function rentStatus(tenancy,payments,month){
+  if(isPct(tenancy)){
+    var ps=payments.filter(function(p){return p.tenancyId===tenancy.id&&p.month===month;});
+    var paidP=ps.reduce(function(x,p){return x+num(p.cash)+num(p.offset);},0);
+    var dueP=ps.reduce(function(x,p){return x+num(p.rent);},0);
+    if(!ps.length)return{code:'grey',label:'月尾結數收',paid:0,due:0};
+    if(paidP>=dueP-0.01)return{code:'ok',label:'已交齊',paid:paidP,due:dueP};
+    return{code:'part',label:'部分',paid:paidP,due:dueP};
+  }
   if(tenancy.status==='公司格')return{code:'grey',label:'公司格'};
   if(tenancy.rent==null||tenancy.rent==='')return{code:'grey',label:'待補資料'};
   var paid=payments.filter(function(p){return p.tenancyId===tenancy.id&&p.month===month;})
@@ -282,10 +292,11 @@ function viewRent(){
   var due=0,cash=0,off=0,unpaid=0,settledN=0,pendingN=0;
   active.forEach(function(t){
     var st=rentStatus(t,state.payments,curMonth);
-    if(t.rent!=null)due+=num(t.rent);
+    if(isPct(t)){due+=num(st.due);if(st.code==='part')unpaid+=num(st.due)-num(st.paid);}
+    else if(t.rent!=null)due+=num(t.rent);
     if(st.code==='ok'||st.code==='pre')settledN++;
-    if(st.code==='grey')pendingN++;
-    if((st.code==='due'||st.code==='part')&&t.rent!=null)unpaid+=num(t.rent)-num(st.paid);
+    if(st.label==='待補資料')pendingN++;
+    if(!isPct(t)&&(st.code==='due'||st.code==='part')&&t.rent!=null)unpaid+=num(t.rent)-num(st.paid);
   });
   state.payments.filter(function(p){return p.month===curMonth;}).forEach(function(p){cash+=num(p.cash);off+=num(p.offset);});
   var order={due:0,part:1,grey:2,pre:3,ok:4};
@@ -304,7 +315,7 @@ function viewRent(){
     var st=rentStatus(t,state.payments,curMonth);
     return '<div class="card '+st.code+'" onclick="openTenancyRent(\''+t.id+'\')"><div class="row">'
       +'<div class="code">'+esc(t.slot)+'</div><div class="grow"><div class="nm">'+esc(t.owner)+'</div>'
-      +'<div class="meta">月租 '+(t.rent==null?'待補':fmt(t.rent))
+      +'<div class="meta">'+(isPct(t)?'租金 ':'月租 ')+rentLabel(t)
       +(t.paidThrough?'　已交到 '+esc(t.paidThrough):'')
       +(t.laBalance!=null?'　LA餘額 '+fmt(t.laBalance):'')+'</div>'
       +(t.notes?'<div class="meta">'+esc(t.notes)+'</div>':'')+'</div>'
@@ -317,7 +328,7 @@ function openTenancyRent(id){
   var t=tenancyById(id);if(!t)return;
   var pays=state.payments.filter(function(p){return p.tenancyId===id;}).sort(function(a,b){return a.month<b.month?1:-1;});
   var h='<h3>'+esc(t.slot)+'　'+esc(t.owner)+'</h3>'
-    +'<div class="meta" style="margin-bottom:12px">月租 '+(t.rent==null?'待補':fmt(t.rent))+'　狀態 '+esc(t.status)
+    +'<div class="meta" style="margin-bottom:12px">'+(isPct(t)?'租金 ':'月租 ')+rentLabel(t)+'　狀態 '+esc(t.status)
     +(t.paidThrough?'　已交到 '+esc(t.paidThrough):'')+(t.laBalance!=null?'　LA餘額 '+fmt(t.laBalance):'')+'</div>'
     +'<button class="btn d" onclick="openPayment(\''+id+'\')">＋ 登記收款</button>'
     +'<div class="sect"><b>收款記錄</b></div>';
@@ -337,7 +348,7 @@ function openTenancyRent(id){
 function tenancyOptions(sel,includeDeparted){
   return state.tenancies.filter(function(t){return includeDeparted?t.status!=='公司格'&&t.status!=='空置':t.status==='租緊';})
     .slice().sort(function(a,b){return a.slot.localeCompare(b.slot);})
-    .map(function(t){return '<option value="'+t.id+'"'+(t.id===sel?' selected':'')+'>'+esc(t.slot)+' '+esc(t.owner)+(t.status==='已退租'?'（已退租）':'')+'</option>';}).join('');
+    .map(function(t){return '<option value="'+t.id+'" data-type="'+(t.rentType||'月租')+'" data-pct="'+num(t.rentPct)+'"'+(t.id===sel?' selected':'')+'>'+esc(t.slot)+' '+esc(t.owner)+(t.status==='已退租'?'（已退租）':'')+'</option>';}).join('');
 }
 
 /* ----- 相片上載（交租／結算證明，私人 bucket，管理員先睇到） ----- */
@@ -404,7 +415,8 @@ function openPayment(tenancyId,payId){
   var today=new Date().toISOString().slice(0,10);
   formPhotos=p&&p.photos?p.photos.slice():[];
   showSheet('<h3>'+(p?'修改收款':'登記收款')+'</h3>'
-    +'<div class="field"><label>格位／格主</label><select id="f_ten">'+tenancyOptions(tid,false)+'</select></div>'
+    +'<div class="field"><label>格位／格主</label><select id="f_ten" onchange="pctHint()">'+tenancyOptions(tid,false)+'</select></div>'
+    +'<div class="field" id="f_turn_wrap"><label>嗰個月營業額（百分比租金先填）</label><input id="f_turn" type="number" inputmode="decimal" value="'+(p&&p.turnover?p.turnover:'')+'" oninput="pctCalc()"><div class="hint" id="f_pct_hint"></div></div>'
     +'<div class="g2"><div class="field"><label>月份</label><input id="f_month" type="month" value="'+esc(p?p.month:curMonth)+'"></div>'
     +'<div class="field"><label>日期</label><input id="f_date" type="date" value="'+esc(p?p.date:today)+'"></div></div>'
     +'<div class="g2"><div class="field"><label>實收金額</label><input id="f_cash" type="number" inputmode="decimal" value="'+(p?p.cash:(t&&t.rent!=null?t.rent:''))+'"></div>'
@@ -417,7 +429,19 @@ function openPayment(tenancyId,payId){
     +'<div class="hint">實收＋抵扣夠月租就係已交齊。抵扣會自動扣減格主 LA 餘額（如有填）。</div>'
     +'<button class="btn d" onclick="savePayment(\''+(payId||'')+'\')">儲存</button>'
     +'<div class="brow"><button class="btn" onclick="closeSheet()">取消</button></div>');
-  renderThumbs();
+  renderThumbs();pctHint();
+}
+function pctHint(){
+  var sel=document.getElementById('f_ten'),o=sel.options[sel.selectedIndex];
+  var wrap=document.getElementById('f_turn_wrap'),hint=document.getElementById('f_pct_hint');
+  if(o&&o.dataset.type==='百分比'){wrap.style.display='';hint.textContent='租金 = 營業額 × '+o.dataset.pct+'%，月尾結數後另外收（唔喺結算扣）。';pctCalc();}
+  else wrap.style.display='none';
+}
+function pctCalc(){
+  var sel=document.getElementById('f_ten'),o=sel.options[sel.selectedIndex];
+  if(!o||o.dataset.type!=='百分比')return;
+  var turn=num(document.getElementById('f_turn').value);
+  if(turn>0)document.getElementById('f_cash').value=Math.round(turn*num(o.dataset.pct)/100);
 }
 function savePayment(payId){
   var tid=document.getElementById('f_ten').value,t=tenancyById(tid);if(!t)return;
@@ -426,8 +450,11 @@ function savePayment(payId){
   var old=payId?state.payments.filter(function(x){return x.id===payId;})[0]:null;
   if(old&&old.tenancyId===tid&&t.laBalance!=null)t.laBalance=num(t.laBalance)+num(old.offset);
   if(t.laBalance!=null&&off>0)t.laBalance=Math.max(0,num(t.laBalance)-off);
+  var turn=num(document.getElementById('f_turn').value);
   var rec={id:old?old.id:uid('p'),tenancyId:tid,slot:t.slot,owner:t.owner,
-    month:document.getElementById('f_month').value||curMonth,rent:t.rent,
+    month:document.getElementById('f_month').value||curMonth,
+    rent:isPct(t)?Math.round(turn*num(t.rentPct)/100):t.rent,
+    turnover:isPct(t)?turn:null,rentPct:isPct(t)?num(t.rentPct):null,
     cash:cash,offset:off,date:document.getElementById('f_date').value,
     method:document.getElementById('f_method').value,paidThrough:through,
     notes:document.getElementById('f_notes').value.trim(),photos:formPhotos.slice()};applyPhotoRemovals();
@@ -527,7 +554,7 @@ function viewMaster(){
     var bankOk=t.bank&&t.acctNo;
     return '<div class="card '+(t.status==='租緊'?'ok':'grey')+'" onclick="openTenancy(\''+t.id+'\')"><div class="row">'
       +'<div class="code">'+esc(t.slot)+'</div><div class="grow"><div class="nm">'+esc(t.owner)+'</div>'
-      +'<div class="meta">'+esc(t.status)+'　月租 '+(t.rent==null?'待補':fmt(t.rent))
+      +'<div class="meta">'+esc(t.status)+'　'+(isPct(t)?'租金 ':'月租 ')+rentLabel(t)
       +(t.start?'　入租 '+esc(t.start):'')+(t.end?'　退租 '+esc(t.end):'')
       +'　銀行資料 '+(bankOk?'已填':'未填')+'</div>'
       +(t.notes?'<div class="meta">'+esc(t.notes)+'</div>':'')+'</div></div></div>';
@@ -539,7 +566,9 @@ function openTenancy(id){
   var t=id?tenancyById(id):{slot:'',owner:'',rent:'',status:'租緊'};
   showSheet('<h3>'+(id?'修改格主資料':'新增格位／格主')+'</h3>'
     +'<div class="g2">'+field('t_slot','格號',t.slot)+field('t_owner','格主名',t.owner)+'</div>'
-    +'<div class="g2">'+field('t_rent','月租（留空＝待補）',t.rent,'number')
+    +'<div class="g2"><div class="field"><label>租金類型</label><select id="t_renttype"><option'+(t.rentType!=='百分比'?' selected':'')+'>月租</option><option'+(t.rentType==='百分比'?' selected':'')+'>百分比</option></select></div>'
+    +field('t_rentpct','百分比 %（百分比租金先填）',t.rentPct,'number')+'</div>'
+    +'<div class="g2">'+field('t_rent','月租（百分比租金留空）',t.rent,'number')
     +'<div class="field"><label>狀態</label><select id="t_status">'
     +['租緊','已退租','公司格','空置'].map(function(s){return '<option'+(t.status===s?' selected':'')+'>'+s+'</option>';}).join('')+'</select></div></div>'
     +'<div class="g2">'+field('t_start','入租日期',t.start,'date')+field('t_end','退租日期',t.end,'date')+'</div>'
@@ -558,7 +587,7 @@ function numOrNull(id){var v=val(id);return v===''?null:num(v);}
 function saveTenancy(id){
   if(!val('t_slot')||!val('t_owner')){alert('請填格號同格主名');return;}
   var rec={id:id||uid('t'),slot:val('t_slot').toUpperCase(),owner:val('t_owner'),
-    rent:numOrNull('t_rent'),status:val('t_status'),start:val('t_start'),end:val('t_end'),
+    rent:numOrNull('t_rent'),rentType:val('t_renttype'),rentPct:numOrNull('t_rentpct'),status:val('t_status'),start:val('t_start'),end:val('t_end'),
     dueDay:val('t_due'),deposit:numOrNull('t_deposit'),phone:val('t_phone'),
     bank:val('t_bank'),acctName:val('t_acctname'),acctNo:val('t_acctno'),fps:val('t_fps'),
     laBalance:numOrNull('t_la'),paidThrough:val('t_through'),notes:val('t_notes')};
@@ -736,9 +765,11 @@ function genSettleDoc(id){
 function genRentDoc(id){
   var p=state.payments.filter(function(x){return x.id===id;})[0];if(!p)return;
   var t=tenancyById(p.tenancyId);
-  var rows=[['格主',p.owner],['格號',p.slot],['月份',p.month],['月租',p.rent==null?'待補':fmt(p.rent)],
+  var rows=[['格主',p.owner],['格號',p.slot],['月份',p.month],['月租',p.rent==null?'待補':fmt(p.rent)]];
+  if(p.turnover)rows.push(['營業額',fmt(p.turnover)],['租金百分比',num(p.rentPct)+'%']);
+  rows=rows.concat([
     ['實收',fmt(p.cash)],['LA／抵扣',fmt(p.offset)],['方式',p.method||''],['日期',p.date||''],
-    ['已交到',p.paidThrough||''],['備註',p.notes||'']];
+    ['已交到',p.paidThrough||''],['備註',p.notes||'']]);
   openDoc(docHTML('收款記錄',rows,'實收＋抵扣',num(p.cash)+num(p.offset),false));
 }
 
