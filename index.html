@@ -695,6 +695,7 @@ function effectiveSessions(list){
       if(o.fix.carryTo!=null)c.carryTo=o.fix.carryTo;
       c.hasReturn=!!o.fix.hasReturn;
       if(o.fix.totals&&typeof o.fix.totals==='object')c.totals=JSON.parse(JSON.stringify(o.fix.totals));
+      if(o.fix.revenue!=null)c.revenue=num(o.fix.revenue);
       c._recordFixed=true;
     }
     if(o)c._override=true;
@@ -4022,7 +4023,7 @@ function renderRecDetail(ss){
     '</div>'+
     ((typeof SB_AUTH!=='undefined'&&SB_AUTH&&sbIsAdmin(SB_AUTH.user.email))?
       '<button class="btn line full sm" style="margin-bottom:8px" onclick="adminFixHosts('+RECIDX+')">✏️ 修正主播</button>'+
-      '<button class="btn line full sm" style="margin-bottom:8px" onclick="adminFixRecord('+RECIDX+')">✏️ 修正貨品／結算</button>':'')+
+      '<button class="btn line full sm" style="margin-bottom:8px" onclick="adminFixRecord('+RECIDX+')">✏️ 修正營業額／貨品／結算</button>':'')+
     (rec._recordFixed?'<p class="hint">貨品／結算已由管理員修正。</p>':(rec._override?'<p class="hint">主播名已由管理員修正。</p>':''))+
     '<button class="btn ghost full sm" style="margin-bottom:8px" onclick="delRec('+RECIDX+')">刪除此場</button>'+
     '<button class="btn ghost full sm" onclick="closeRec()">收起</button>'+
@@ -4100,9 +4101,10 @@ function adminFixRecord(idx){
       +'</div></div>';
   }).join('');
   d.innerHTML='<div style="background:#fff;border-radius:16px;padding:24px;max-width:460px;width:100%;max-height:88vh;overflow:auto;box-shadow:0 8px 32px rgba(0,0,0,.4)">'
-    +'<h2 style="margin:0 0 8px;font-size:19px">修正貨品／結算</h2>'
+    +'<h2 style="margin:0 0 8px;font-size:19px">修正營業額／貨品／結算</h2>'
     +'<p style="margin:0 0 6px;color:#666;font-size:14px">'+esc(eff.date||'')+(eff.time?' '+esc(eff.time):'')+' · '+esc(eff.title||'未命名場次')+' · '+esc((eff.hosts||[]).join('、'))+'</p>'
     +'<p style="margin:0 0 10px;color:#b26a00;font-size:13px">數量用貨品單位計（例 M2A 盒：1盒1包＝1.1）。只改結算記錄，唔自動郁庫存／主播持有／扣減，嗰啲喺⑤另外調整。</p>'
+    +'<div style="border-top:1px solid #eee;padding:10px 0"><label style="font-size:13px;color:#555;font-weight:700">營業額（主播入錯就改呢度，平台費自動重計）<input id="frRev" type="number" step="0.01" min="0" inputmode="decimal" value="'+num((eff.totals||{}).rev)+'" style="width:100%;box-sizing:border-box;padding:12px;margin-top:4px;border:2px solid #6b46c1;border-radius:8px;font-size:18px;font-weight:700"></label></div>'
     +rows
     +'<p id="frMsg" style="min-height:20px;margin:6px 0;color:#c0392b;font-size:14px"></p>'
     +'<div style="display:flex;gap:10px">'
@@ -4134,7 +4136,9 @@ function confirmFixRecord(){
     var rq=num(returns[g.gid]);if(rq>0){unsoldCost+=num(g.cost)*rq;unsoldPcs+=rq;}
   });
   var soldCost=costIn-unsoldCost;
-  var rev=num(t0.rev),fee=num(t0.fee),other=num(t0.other);
+  var rev=num((document.getElementById('frRev')||{}).value);
+  if(rev<0){document.getElementById('frMsg').textContent='營業額唔可以係負數';return;}
+  var fee=Math.round((rev*(num(eff.feePct)||6)/100+num(eff.feeFixed))*100)/100,other=num(t0.other);
   var net=Math.round((rev-soldCost-fee-other)*100)/100;
   var pct=num(t0.pct);
   var pool=t0.marginal?Math.round(marginalPool(net)*100)/100:Math.round(net*pct)/100;
@@ -4147,8 +4151,8 @@ function confirmFixRecord(){
     soldCost:Math.round(soldCost*100)/100,pcs:pcs,fee:fee,other:other,net:net,pct:pct,marginal:t0.marginal?1:0,effPct:t0.marginal?pct:0,pool:pool,
     perHost:nHost?pool/nHost:0,modBase:modBase,modBonus:modBonus,modTotal:modTotal,
     own:Math.round((net-pool-modTotal)*100)/100,costLate:costLate,lateN:lateN};
-  showConfirmModal('確認修正結算？\n\n貨品成本 '+money(totals.costIn)+'，已售成本 '+money(totals.soldCost)+'\n淨利 '+money(net)+'，主播池 '+money(pool)+'\n\n只改記錄，唔自動郁庫存／持有／扣減。',function(){
-  var fix={goods:goods,returns:returns,returnDest:returnDest,
+  showConfirmModal('確認修正結算？\n\n營業額 '+money(t0.rev)+' → '+money(rev)+'（平台費 '+money(fee)+'）\n貨品成本 '+money(totals.costIn)+'，已售成本 '+money(totals.soldCost)+'\n淨利 '+money(t0.net)+' → '+money(net)+'，主播池 '+money(pool)+'\n\n只改記錄，唔自動郁庫存／持有／扣減。',function(){
+  var fix={revenue:rev,goods:goods,returns:returns,returnDest:returnDest,
     after:anyCarry?'carry':(anyReturn?'return':'none'),
     carryTo:anyCarry?((eff.hosts||[])[0]||''):'' ,hasReturn:anyRet,totals:totals};
   var oldOv=sessionOverrides().filter(function(o){return o.key===FIXREC_CTX.key;})[0]||{};
