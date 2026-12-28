@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0F172A">
+<title>Midas Studio 236</title>
+<style>
+:root{--ink:#0F172A;--sub:#64748B;--line:#E5E9F0;--bg:#F4F6FA;--ok:#0B8457;--okbg:#E6F6EF;--part:#B26A00;--partbg:#FFF4E0;--due:#C0392B;--duebg:#FDECEA;--blue:#1D4ED8;--bluebg:#E3ECFD;--greybg:#EEF1F6;--gold:#B8860B}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;font-family:-apple-system,BlinkMacSystemFont,"PingFang HK","PingFang TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif;padding-bottom:84px}
+.wrap{max-width:640px;margin:0 auto;padding:12px 12px 24px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:6px 2px 12px;gap:8px}
+.title{font-size:20px;font-weight:800}.title span{font-size:11px;color:var(--sub);display:block;letter-spacing:1.2px}
+.hero{background:linear-gradient(150deg,#0F172A,#22314F);border-radius:18px;padding:16px;color:#fff;margin:10px 0}
+.hero .k{font-size:11px;color:#93A4C4;letter-spacing:1.2px}.hero .big{font-size:30px;font-weight:800}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.stat{background:rgba(255,255,255,.1);border-radius:12px;padding:9px 11px}.stat .n{font-size:17px;font-weight:800}.stat .l{font-size:11px;color:#93A4C4}
+.sect{display:flex;justify-content:space-between;align-items:center;margin:16px 2px 8px}.sect b{font-size:13px;letter-spacing:1px}
+.card{background:#fff;border-radius:14px;padding:12px 13px;margin-bottom:8px;box-shadow:0 1px 3px rgba(15,23,42,.06);border-left:4px solid var(--line)}
+.card.ok{border-left-color:#12A67A}.card.part{border-left-color:#E8A33D}.card.due{border-left-color:var(--due)}.card.pre{border-left-color:var(--blue)}.card.grey{border-left-color:#CBD5E1}
+.row{display:flex;align-items:center;gap:10px}.grow{flex:1;min-width:0}
+.code{font-weight:800;min-width:48px}.nm{font-size:13.5px;color:#334155}.meta{font-size:11.5px;color:var(--sub);margin-top:2px;word-break:break-word}
+.amt{text-align:right;white-space:nowrap}.amt .v{font-weight:800}
+.tag{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:99px;display:inline-block;margin-top:3px}
+.t-ok{background:var(--okbg);color:var(--ok)}.t-part{background:var(--partbg);color:var(--part)}.t-due{background:var(--duebg);color:var(--due)}.t-pre{background:var(--bluebg);color:var(--blue)}.t-grey{background:var(--greybg);color:var(--sub)}
+.btn{border:none;border-radius:12px;padding:13px;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;width:100%;background:#EEF1F6;color:#334155}
+.btn.p{background:var(--ink);color:#fff}.btn.d{background:#12A67A;color:#fff}.btn.r{background:var(--duebg);color:var(--due)}.btn.sm{padding:9px;font-size:13px;width:auto}
+.brow{display:flex;gap:8px;margin-top:10px}.brow .btn{flex:1}
+.nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;padding:6px 0 calc(6px + env(safe-area-inset-bottom));z-index:20}
+.nav button{flex:1;border:none;background:none;padding:7px 0;font-size:11px;color:#94A3B8;font-family:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+.nav button.on{color:var(--ink);font-weight:800}.nav .ic{font-size:19px;line-height:1}
+.mon{display:flex;align-items:center;gap:6px;background:#fff;border-radius:12px;padding:5px;box-shadow:0 1px 3px rgba(15,23,42,.07)}
+.mon button{border:none;background:#F1F4F9;width:36px;height:36px;border-radius:9px;font-size:17px;cursor:pointer}
+.mon div{font-weight:800;min-width:96px;text-align:center}
+input,select,textarea{border:1.5px solid var(--line);border-radius:10px;padding:11px;font-size:15px;font-family:inherit;width:100%;background:#FAFBFD;color:var(--ink)}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:11px}.field label{font-size:11.5px;color:var(--sub)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sheet{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:flex-end;z-index:40}.sheet.on{display:flex}
+.panel{background:#fff;width:100%;max-width:640px;margin:0 auto;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow-y:auto}
+.panel h3{margin:0 0 12px;font-size:17px}
+.hint{font-size:12px;color:var(--sub);line-height:1.6;padding:10px 12px;background:#F1F4F9;border-radius:10px;margin:10px 0}
+.warn{font-size:12.5px;color:var(--due);background:var(--duebg);padding:10px 12px;border-radius:10px;margin:10px 0;line-height:1.6}
+.search{margin:8px 0}
+.login{position:fixed;inset:0;z-index:99;background:#141a2e;display:flex;align-items:center;justify-content:center;padding:20px}
+.login .box{background:#fff;border-radius:16px;padding:28px 24px;max-width:380px;width:100%}
+.login h2{margin:0 0 4px}.login p{color:#666;font-size:14px}
+#syncBar{font-size:12px;color:var(--sub);text-align:center;padding:4px}
+@media print{.nav,.top .mon{display:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="sheet" id="sheet" onclick="if(event.target.id==='sheet')closeSheet()"><div class="panel" id="panel"></div></div>
+<script>
+'use strict';
+/* ===== 設定 ===== */
+var SB_URL='https://vugetcgmzdvzpghkqntl.supabase.co';
+var SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ1Z2V0Y2dtemR2enBnaGtxbnRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzQ5MjAsImV4cCI6MjExMjgxMDkyMH0.TEa5wr0QNxFGEyw6lUPmwZ9YJe12Xc39Mr3LhwnXOmk'; /* 公開 anon key，同直播系統一樣；資料靠 RLS 只俾管理員讀寫 */
+var OWNER_EMAIL='peterlau1221@gmail.com'; /* 最高權限：只有 Peter哥 可以加/取消管理員、改手續費 */
+var ADMIN_LIST=[]; /* 登入後由 Supabase midas236_admins 載入 */
+var AUTH_KEY='midas236_auth';
+
+/* ===== 純邏輯（可測試） ===== */
+function num(v){var n=parseFloat(v);return isNaN(n)?0:n;}
+function settleCalc(turnover,feePct){
+  var t=num(turnover),f=num(feePct);
+  var settle=Math.round(t*(1-f/100));
+  return {turnover:t,feePct:f,fee:t-settle,settle:settle};
+}
+function overlaps(aFrom,aTo,bFrom,bTo){return aFrom<=bTo&&bFrom<=aTo;}
+function findOverlap(settlements,cand,excludeId){
+  return settlements.filter(function(s){
+    return s.id!==excludeId&&(s.tenancyId===cand.tenancyId||(s.slot===cand.slot&&s.owner===cand.owner))&&overlaps(cand.from,cand.to,s.from,s.to);
+  });
+}
+function rentStatus(tenancy,payments,month){
+  if(tenancy.status==='公司格')return{code:'grey',label:'公司格'};
+  if(tenancy.rent==null||tenancy.rent==='')return{code:'grey',label:'待補資料'};
+  var paid=payments.filter(function(p){return p.tenancyId===tenancy.id&&p.month===month;})
+    .reduce(function(s,p){return s+num(p.cash)+num(p.offset);},0);
+  if(paid>=num(tenancy.rent)-0.01)return{code:'ok',label:'已交齊',paid:paid};
+  if(tenancy.paidThrough&&tenancy.paidThrough>month)return{code:'pre',label:'預交中',paid:paid};
+  if(tenancy.paidThrough&&tenancy.paidThrough===month)return{code:'ok',label:'已交齊',paid:paid};
+  if(paid>0)return{code:'part',label:'部分',paid:paid};
+  return{code:'due',label:'未交',paid:paid};
+}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(m){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];});}
+function fmt(n){return '$'+Math.round(num(n)).toLocaleString('en-US');}
+function uid(p){return p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
+function thisMonth(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
+function shiftMonthStr(m,n){var a=m.split('-').map(Number);var d=new Date(a[0],a[1]-1+n,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
+function monthLabel(m){var a=m.split('-');return a[0]+' 年 '+parseInt(a[1],10)+' 月';}
+
+/* ===== 12月種子資料（雲端冇資料先用，雲端有資料就雲端贏） ===== */
+var SEED={"version": 1, "settings": {"feePct": 2.4}, "tenancies": [{"id": "t1", "slot": "A1", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t2", "slot": "A2", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t3", "slot": "A3", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t4", "slot": "A4", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t5", "slot": "BC1", "owner": "Douglas", "rent": 1200.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t6", "slot": "BC2", "owner": "Heidi", "rent": 1600.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t7", "slot": "BC3", "owner": "Davy", "rent": 1600.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t8", "slot": "BC4", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t9", "slot": "DE1", "owner": "森", "rent": 1200.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2026-12", "notes": ""}, {"id": "t10", "slot": "DE2", "owner": "Jay", "rent": 1088.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2027-06", "notes": ""}, {"id": "t11", "slot": "DE3", "owner": "森", "rent": 1600.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2026-12", "notes": ""}, {"id": "t12", "slot": "DE4", "owner": "Alan Wan", "rent": 1280.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2026-12", "notes": ""}, {"id": "t13", "slot": "DE5", "owner": "樂仔", "rent": 1200.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2026-12", "notes": ""}, {"id": "t14", "slot": "DE6", "owner": "樂仔", "rent": 1000.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2026-12", "notes": ""}, {"id": "t15", "slot": "F1", "owner": "Ray", "rent": 1000.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": "LA餘額待確認（記錄寫 LA $3,800，兩格各抵 $1,000）"}, {"id": "t16", "slot": "F2", "owner": "Season", "rent": 1300.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2026-12", "notes": ""}, {"id": "t17", "slot": "F3", "owner": "達", "rent": null, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": "待補資料：12月記錄未有此格，請秘書補月租/交租情況"}, {"id": "t18", "slot": "F4", "owner": "Ryan Hui", "rent": 1300.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2026-12", "notes": ""}, {"id": "t19", "slot": "F5", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t20", "slot": "GH1", "owner": "Brian", "rent": 1000.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": 9200, "paidThrough": "", "notes": ""}, {"id": "t21", "slot": "GH2", "owner": "Kelvin", "rent": null, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": "待補資料：12月記錄未有此格，請秘書補月租/交租情況"}, {"id": "t22", "slot": "GH3", "owner": "Gary", "rent": null, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": "待補資料：12月記錄未有此格，請秘書補月租/交租情況"}, {"id": "t23", "slot": "GH4", "owner": "Eric", "rent": 1600.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2026-12", "notes": ""}, {"id": "t24", "slot": "GH5", "owner": "Jay", "rent": 800.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2027-06", "notes": ""}, {"id": "t25", "slot": "IJ1", "owner": "Tommy", "rent": 1500.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t26", "slot": "IJ2", "owner": "Douglas", "rent": 1088.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2026-12", "notes": ""}, {"id": "t27", "slot": "IJ3", "owner": "達", "rent": 1600.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2026-12", "notes": ""}, {"id": "t28", "slot": "IJ4", "owner": "Owen", "rent": 1600.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t29", "slot": "IJ5", "owner": "Peter Lau", "rent": 800.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": 300, "paidThrough": "", "notes": ""}, {"id": "t30", "slot": "KL2", "owner": "Douglas", "rent": 1600.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": 590, "paidThrough": "", "notes": ""}, {"id": "t31", "slot": "KL3", "owner": "Gary", "rent": 1600.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t32", "slot": "KL4", "owner": "Kelvin", "rent": 1600.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2026-12", "notes": ""}, {"id": "t33", "slot": "KL5", "owner": "Kelvin", "rent": 1000.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2026-12", "notes": ""}, {"id": "t34", "slot": "KL6", "owner": "Kelvin", "rent": 800.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "2026-12", "notes": ""}, {"id": "t35", "slot": "MN1", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t36", "slot": "MN2", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t37", "slot": "MN3", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t38", "slot": "MN4", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t39", "slot": "MN5", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t40", "slot": "X1T", "owner": "達", "rent": null, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": "待補資料：12月記錄未有此格，請秘書補月租/交租情況"}, {"id": "t41", "slot": "X2A", "owner": "Fung Jo", "rent": 1000.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": 3200, "paidThrough": "", "notes": "待確認：12月記錄寫 Fung Jo，格位表寫 Dave（Jo 12月唔租）"}, {"id": "t42", "slot": "X2B", "owner": "Paco", "rent": 1000.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t43", "slot": "X2C", "owner": "Kurt", "rent": 1000.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t44", "slot": "X2D", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t45", "slot": "X2E", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t46", "slot": "Y1A", "owner": "Ray", "rent": 1000.0, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": "LA餘額待確認（記錄寫 LA $3,800，兩格各抵 $1,000）"}, {"id": "t47", "slot": "Y1B", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t48", "slot": "Y1C", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t49", "slot": "Y1D", "owner": "Edward C", "rent": null, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": "待補資料：12月記錄未有此格，請秘書補月租/交租情況"}, {"id": "t50", "slot": "Y1E", "owner": "Edward C", "rent": null, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": "待補資料：12月記錄未有此格，請秘書補月租/交租情況"}, {"id": "t51", "slot": "Y2A", "owner": "Dave", "rent": 0, "status": "公司格", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": ""}, {"id": "t52", "slot": "Y2B", "owner": "滔", "rent": null, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": "待補資料：12月記錄未有此格，請秘書補月租/交租情況"}, {"id": "t53", "slot": "Y2C", "owner": "達", "rent": null, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": "待補資料：12月記錄未有此格，請秘書補月租/交租情況"}, {"id": "t54", "slot": "Y2D", "owner": "達", "rent": null, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": "待補資料：12月記錄未有此格，請秘書補月租/交租情況"}, {"id": "t55", "slot": "Y2E", "owner": "達", "rent": null, "status": "租緊", "phone": "", "bank": "", "acctName": "", "acctNo": "", "fps": "", "deposit": null, "start": "", "end": "", "dueDay": "", "laBalance": null, "paidThrough": "", "notes": "待補資料：12月記錄未有此格，請秘書補月租/交租情況"}], "payments": [{"id": "p1", "tenancyId": "t6", "slot": "BC2", "owner": "Heidi", "month": "2026-12", "rent": 1600.0, "cash": 600.0, "offset": 1000, "date": "2026-12-01", "method": "銀行轉賬", "paidThrough": "", "notes": "抵扣$1000,付$600"}, {"id": "p2", "tenancyId": "t7", "slot": "BC3", "owner": "Davy", "month": "2026-12", "rent": 1600.0, "cash": 1150.0, "offset": 450, "date": "2026-12-01", "method": "FPS 轉數快", "paidThrough": "", "notes": "抵$450 ，實收$1150"}, {"id": "p3", "tenancyId": "t28", "slot": "IJ4", "owner": "Owen", "month": "2026-12", "rent": 1600.0, "cash": 1600.0, "offset": 0, "date": "2026-12-01", "method": "銀行轉賬", "paidThrough": "", "notes": ""}, {"id": "p4", "tenancyId": "t46", "slot": "Y1A", "owner": "Ray", "month": "2026-12", "rent": 1000.0, "cash": 1000.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "", "notes": "LA $3800 抵$1000"}, {"id": "p5", "tenancyId": "t15", "slot": "F1", "owner": "Ray", "month": "2026-12", "rent": 1000.0, "cash": 1000.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "", "notes": "Lost 3800 抵 1000"}, {"id": "p6", "tenancyId": "t25", "slot": "IJ1", "owner": "Tommy", "month": "2026-12", "rent": 1500.0, "cash": 600.0, "offset": 900, "date": "2026-11-30", "method": "銀行轉賬", "paidThrough": "", "notes": "$1500- LA $900"}, {"id": "p7", "tenancyId": "t26", "slot": "IJ2", "owner": "Douglas", "month": "2026-12", "rent": 1088.0, "cash": 1088.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2026-12", "notes": "7月交半年"}, {"id": "p8", "tenancyId": "t32", "slot": "KL4", "owner": "Kelvin", "month": "2026-12", "rent": 1600.0, "cash": 1600.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2026-12", "notes": "10月己交3個月"}, {"id": "p9", "tenancyId": "t33", "slot": "KL5", "owner": "Kelvin", "month": "2026-12", "rent": 1000.0, "cash": 1000.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2026-12", "notes": "10月己交3個月"}, {"id": "p10", "tenancyId": "t34", "slot": "KL6", "owner": "Kelvin", "month": "2026-12", "rent": 800.0, "cash": 800.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2026-12", "notes": "10月已交3個月"}, {"id": "p11", "tenancyId": "t16", "slot": "F2", "owner": "Season", "month": "2026-12", "rent": 1300.0, "cash": 1300.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2026-12", "notes": "10月交3個月"}, {"id": "p12", "tenancyId": "t10", "slot": "DE2", "owner": "Jay", "month": "2026-12", "rent": 1088.0, "cash": 1088.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2027-06", "notes": "7月交1年"}, {"id": "p13", "tenancyId": "t24", "slot": "GH5", "owner": "Jay", "month": "2026-12", "rent": 800.0, "cash": 800.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2027-06", "notes": "7月交1年"}, {"id": "p14", "tenancyId": "t41", "slot": "X2A", "owner": "Fung Jo", "month": "2026-12", "rent": 1000.0, "cash": 1000.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "", "notes": "LA $4200- $1000 = $3200 剩餘"}, {"id": "p15", "tenancyId": "t42", "slot": "X2B", "owner": "Paco", "month": "2026-12", "rent": 1000.0, "cash": 1000.0, "offset": 0, "date": "2026-12-01", "method": "銀行轉賬", "paidThrough": "", "notes": ""}, {"id": "p16", "tenancyId": "t29", "slot": "IJ5", "owner": "Peter Lau", "month": "2026-12", "rent": 800.0, "cash": 800.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "", "notes": "LA $1100 -800 = 剩餘 $ 300"}, {"id": "p17", "tenancyId": "t20", "slot": "GH1", "owner": "Brian", "month": "2026-12", "rent": 1000.0, "cash": 1000.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "", "notes": "LA$10200 - $1000 = $9200剩餘"}, {"id": "p18", "tenancyId": "t12", "slot": "DE4", "owner": "Alan Wan", "month": "2026-12", "rent": 1280.0, "cash": 1280.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2026-12", "notes": "10月交3個月"}, {"id": "p19", "tenancyId": "t30", "slot": "KL2", "owner": "Douglas", "month": "2026-12", "rent": 1600.0, "cash": 1600.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "", "notes": "LA 2190 -1600 = $ 590"}, {"id": "p20", "tenancyId": "t9", "slot": "DE1", "owner": "森", "month": "2026-12", "rent": 1200.0, "cash": 1200.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2026-12", "notes": "10月交3個月"}, {"id": "p21", "tenancyId": "t11", "slot": "DE3", "owner": "森", "month": "2026-12", "rent": 1600.0, "cash": 1600.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2026-12", "notes": "10月交3個月"}, {"id": "p22", "tenancyId": "t14", "slot": "DE6", "owner": "樂仔", "month": "2026-12", "rent": 1000.0, "cash": 1000.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2026-12", "notes": "10月已交3個月"}, {"id": "p23", "tenancyId": "t13", "slot": "DE5", "owner": "樂仔", "month": "2026-12", "rent": 1200.0, "cash": 1200.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2026-12", "notes": "10月已交3個月"}, {"id": "p24", "tenancyId": "t23", "slot": "GH4", "owner": "Eric", "month": "2026-12", "rent": 1600.0, "cash": 1600.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2026-12", "notes": "10月交3個月"}, {"id": "p25", "tenancyId": "t18", "slot": "F4", "owner": "Ryan Hui", "month": "2026-12", "rent": 1300.0, "cash": 1300.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2026-12", "notes": "10月交3個月"}, {"id": "p26", "tenancyId": "t27", "slot": "IJ3", "owner": "達", "month": "2026-12", "rent": 1600.0, "cash": 1600.0, "offset": 0, "date": "2026-12-01", "method": "其他", "paidThrough": "2026-12", "notes": "10交月3個月"}, {"id": "p27", "tenancyId": "t43", "slot": "X2C", "owner": "Kurt", "month": "2026-12", "rent": 1000.0, "cash": 1000.0, "offset": 0, "date": "2026-12-01", "method": "銀行轉賬", "paidThrough": "", "notes": ""}, {"id": "p28", "tenancyId": "t31", "slot": "KL3", "owner": "Gary", "month": "2026-12", "rent": 1600.0, "cash": 1600.0, "offset": 0, "date": "2026-12-02", "method": "FPS 轉數快", "paidThrough": "", "notes": "12/2 簽約"}, {"id": "p29", "tenancyId": "t5", "slot": "BC1", "owner": "Douglas", "month": "2026-12", "rent": 1200.0, "cash": 620.0, "offset": 580, "date": "2026-12-24", "method": "現金", "paidThrough": "", "notes": "1200 -LA = 620"}], "settlements": []};
+
+/* ===== 狀態 ===== */
+var state=null,cloudUpdatedAt=null,auth=null,view=-1,curMonth='2026-12',searchQ='';
+function isAdmin(email){return ADMIN_LIST.some(function(a){return a.email===String(email||'').toLowerCase();});}
+function isOwner(email){return String(email||'').toLowerCase()===OWNER_EMAIL;}
+
+/* ===== Supabase Auth ===== */
+function saveSession(d){
+  if(!d||!d.access_token||!d.user)return null;
+  var a={access_token:d.access_token,refresh_token:d.refresh_token||'',
+    expires_at:d.expires_at||(Math.floor(Date.now()/1000)+(d.expires_in||3600)),
+    user:{id:d.user.id,email:(d.user.email||'').toLowerCase()}};
+  try{localStorage.setItem(AUTH_KEY,JSON.stringify(a));}catch(e){}
+  return a;
+}
+function loadSession(){try{var a=JSON.parse(localStorage.getItem(AUTH_KEY)||'null');return(a&&a.access_token&&a.user)?a:null;}catch(e){return null;}}
+function authReq(path,body){
+  return fetch(SB_URL+'/auth/v1'+path,{method:'POST',
+    headers:{'apikey':SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(function(r){return r.json().catch(function(){return null;}).then(function(d){return{status:r.status,data:d};});});
+}
+function ensureAuth(){
+  var a=loadSession();if(!a)return Promise.resolve(null);
+  if(a.expires_at&&a.expires_at*1000>Date.now()+60000)return Promise.resolve(a);
+  if(!a.refresh_token)return Promise.resolve(null);
+  return authReq('/token?grant_type=refresh_token',{refresh_token:a.refresh_token}).then(function(r){
+    if(r.status===200&&r.data&&r.data.access_token)return saveSession(r.data);
+    try{localStorage.removeItem(AUTH_KEY);}catch(e){}
+    return null;
+  }).catch(function(){return null;});
+}
+function doLogin(){
+  var em=document.getElementById('em').value.trim().toLowerCase(),pw=document.getElementById('pw').value;
+  var msg=document.getElementById('loginMsg');
+  if(!em||!pw){msg.textContent='請填電郵同密碼';return;}
+  msg.textContent='登入中…';
+  authReq('/token?grant_type=password',{email:em,password:pw}).then(function(r){
+    if(r.status===200&&r.data&&r.data.access_token){auth=saveSession(r.data);startApp();return;}
+    msg.textContent='登入失敗：電郵或密碼唔啱，或者戶口未確認電郵';
+  }).catch(function(){msg.textContent='登入失敗：網絡有問題，稍後再試';});
+}
+function doSignup(){
+  var em=document.getElementById('em').value.trim().toLowerCase(),pw=document.getElementById('pw').value;
+  var msg=document.getElementById('loginMsg');
+  if(!em||pw.length<6){msg.textContent='請填電郵，密碼最少 6 個字';return;}
+  msg.textContent='註冊中…';
+  authReq('/signup',{email:em,password:pw}).then(function(r){
+    if(r.data&&r.data.access_token){auth=saveSession(r.data);startApp();return;}
+    if(r.status===200||r.status===201){msg.textContent='註冊成功！請去電郵撳確認連結，再返嚟登入';return;}
+    var m=(r.data&&(r.data.msg||r.data.message||r.data.error_description))||'';
+    msg.textContent=/already|exists/i.test(m)?'呢個電郵已經註冊咗，請直接登入':'註冊失敗：'+(m||'稍後再試');
+  }).catch(function(){msg.textContent='註冊失敗：網絡有問題，稍後再試';});
+}
+function doLogout(){
+  if(!confirm('確定登出？'))return;
+  if(auth)fetch(SB_URL+'/auth/v1/logout',{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+auth.access_token}}).catch(function(){});
+  try{localStorage.removeItem(AUTH_KEY);}catch(e){}
+  auth=null;state=null;cloudUpdatedAt=null;renderLogin();
+}
+
+/* ===== 雲端資料（midas236_data，RLS 只俾管理員） ===== */
+function sbHeaders(){return{'apikey':SB_KEY,'Authorization':'Bearer '+auth.access_token,'Content-Type':'application/json'};}
+function cloudGet(){
+  return fetch(SB_URL+'/rest/v1/midas236_data?id=eq.main&select=id,data,updated_at',{headers:sbHeaders()})
+    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+    .then(function(rows){return rows&&rows[0]?rows[0]:null;});
+}
+function cloudPut(){
+  var now=new Date().toISOString();
+  return fetch(SB_URL+'/rest/v1/midas236_data',{method:'POST',
+    headers:Object.assign(sbHeaders(),{'Prefer':'resolution=merge-duplicates'}),
+    body:JSON.stringify({id:'main',data:state,updated_at:now})})
+    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);cloudUpdatedAt=now;setSync('已同步 '+new Date().toLocaleTimeString('zh-HK'));});
+}
+var saveTimer=null;
+function saveState(){
+  if(!state||!state.tenancies||!state.tenancies.length){setSync('⚠ 資料為空，唔會覆寫雲端');return;}
+  setSync('儲存中…');
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(function(){
+    cloudGet().then(function(row){
+      if(row&&cloudUpdatedAt&&row.updated_at!==cloudUpdatedAt){
+        if(!confirm('雲端資料已經俾其他人更新咗（'+row.updated_at+'）。\n撳「確定」用你而家呢份覆寫，撳「取消」重新載入雲端版本。')){
+          state=row.data;cloudUpdatedAt=row.updated_at;render();setSync('已重新載入雲端版本');return;
+        }
+      }
+      return cloudPut();
+    }).catch(function(e){setSync('⚠ 同步失敗（'+e.message+'），資料只喺呢部機，唔好關頁，稍後再改一次觸發儲存');});
+  },400);
+}
+function setSync(t){var el=document.getElementById('syncBar');if(el)el.textContent=t;}
+/* Live update：每30秒同返嚟頁面時檢查雲端，有新版自動載入（填緊表單就唔打擾） */
+function checkLiveUpdate(){
+  if(!auth||!state||!isAdmin(auth.user.email))return;
+  if(document.getElementById('sheet').classList.contains('on'))return;
+  cloudGet().then(function(row){
+    if(row&&row.data&&cloudUpdatedAt&&row.updated_at!==cloudUpdatedAt){
+      state=row.data;cloudUpdatedAt=row.updated_at;
+      if(!state.settings)state.settings={feePct:2.4};
+      if(!state.settlements)state.settlements=[];
+      render();setSync('已更新最新資料 '+new Date().toLocaleTimeString('zh-HK'));
+    }
+  }).catch(function(){});
+}
+setInterval(checkLiveUpdate,30000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)checkLiveUpdate();});
+
+/* ===== 畫面 ===== */
+function renderLogin(){
+  document.getElementById('app').innerHTML='<div class="login"><div class="box">'
+    +'<h2>Midas Studio 236</h2><p>租金管理・結算管理・租戶管理<br>只限管理員登入</p>'
+    +'<div class="field"><label>電郵</label><input id="em" type="email" autocomplete="email" placeholder="you@example.com"></div>'
+    +'<div class="field"><label>密碼</label><input id="pw" type="password" autocomplete="current-password" placeholder="最少 6 個字" onkeydown="if(event.key===\'Enter\')doLogin()"></div>'
+    +'<p id="loginMsg" style="min-height:20px;color:#c0392b;font-size:14px"></p>'
+    +'<button class="btn p" onclick="doLogin()">登入</button>'
+    +'<button class="btn" style="margin-top:10px" onclick="doSignup()">第一次用？註冊新戶口</button>'
+    +'</div></div>';
+}
+function renderNoPerm(){
+  document.getElementById('app').innerHTML='<div class="login"><div class="box">'
+    +'<h2>Midas Studio 236</h2><p>你未有管理員權限</p>'
+    +'<p>登入戶口：'+esc(auth.user.email)+'<br>請聯絡 Peter哥 將你嘅電郵加入管理員名單。</p>'
+    +'<button class="btn" onclick="doLogout()">登出</button></div></div>';
+}
+function startApp(){
+  if(!auth){renderLogin();return;}
+  document.getElementById('app').innerHTML='<div class="wrap"><p style="text-align:center;color:#64748B;padding:40px">載入中…</p></div>';
+  fetch(SB_URL+'/rest/v1/midas236_admins?select=email,role',{headers:sbHeaders()})
+  .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+  .then(function(rows){
+    ADMIN_LIST=(rows||[]).map(function(a){return{email:String(a.email||'').toLowerCase(),role:a.role||'admin'};});
+    if(!isAdmin(auth.user.email)){renderNoPerm();return null;}
+    return cloudGet();
+  }).then(function(row){
+    if(!row&&!isAdmin(auth.user.email))return;
+    if(row&&row.data&&row.data.tenancies&&row.data.tenancies.length){
+      state=row.data;cloudUpdatedAt=row.updated_at;
+    }else{
+      state=JSON.parse(JSON.stringify(SEED));cloudUpdatedAt=null;
+      cloudPut().catch(function(e){setSync('⚠ 種子資料上雲失敗：'+e.message+'（可能未跑 supabase-setup.sql）');});
+    }
+    if(!state.settings)state.settings={feePct:2.4};
+    if(!state.settlements)state.settlements=[];
+    render();
+  }).catch(function(e){
+    document.getElementById('app').innerHTML='<div class="wrap"><div class="warn">載入雲端資料失敗：'+esc(e.message)
+      +'<br>可能未喺 Supabase 跑 supabase-setup.sql，或者網絡有問題。唔會用空資料覆寫雲端。</div>'
+      +'<button class="btn p" onclick="startApp()">再試一次</button>'
+      +'<button class="btn" style="margin-top:8px" onclick="doLogout()">登出</button></div>';
+  });
+}
+function tenancyById(id){return state.tenancies.filter(function(t){return t.id===id;})[0];}
+function matchQ(t){if(!searchQ)return true;var q=searchQ.toLowerCase();return (t.slot+' '+t.owner).toLowerCase().indexOf(q)>=0;}
+
+function render(){
+  var tabs=[['▦','租金管理'],['⇄','結算管理'],['☰','租戶管理'],['⚙','設定']];
+  var h='<div class="wrap"><div class="top"><div class="title">Midas Studio 236<span>'+esc(auth.user.email)+'</span></div>';
+  if(view===0)h+='<div class="mon"><button onclick="curMonth=shiftMonthStr(curMonth,-1);render()">‹</button><div>'+monthLabel(curMonth)+'</div><button onclick="curMonth=shiftMonthStr(curMonth,1);render()">›</button></div>';
+  h+='</div><div id="syncBar"></div>';
+  if(view===-1)h+=viewHome();else if(view===0)h+=viewRent();else if(view===1)h+=viewSettle();else if(view===2)h+=viewMaster();else h+=viewSettings();
+  h+='</div><div class="nav">'+tabs.map(function(t,i){
+    return '<button class="'+(view===i?'on':'')+'" onclick="view='+i+';searchQ=\'\';render()"><span class="ic">'+t[0]+'</span>'+t[1]+'</button>';
+  }).join('')+'</div>';
+  document.getElementById('app').innerHTML=h;
+}
+
+
+function viewHome(){
+  var opts=[
+    [0,'▦','租金管理','按月收租、預交、LA抵扣、欠租'],
+    [1,'⇄','結算管理','幾號至幾號營業額結數、生成結算記錄'],
+    [2,'☰','租戶管理','格主資料、銀行戶口、入租退租'],
+    [3,'⚙','設定','手續費、匯出匯入、管理員']
+  ];
+  return '<div class="sect"><b>主頁</b></div>'+opts.map(function(o){
+    return '<div class="card" style="cursor:pointer;padding:20px 16px" onclick="view='+o[0]+';searchQ=\'\';render()">'
+      +'<div style="font-size:22px;font-weight:800">'+o[1]+'　'+o[2]+'</div>'
+      +'<div style="color:var(--sub);font-size:13px;margin-top:4px">'+o[3]+'</div></div>';
+  }).join('');
+}
+
+/* ----- ① 租金管理 ----- */
+function viewRent(){
+  var active=state.tenancies.filter(function(t){return t.status==='租緊';});
+  var due=0,cash=0,off=0,unpaid=0,settledN=0,pendingN=0;
+  active.forEach(function(t){
+    var st=rentStatus(t,state.payments,curMonth);
+    if(t.rent!=null)due+=num(t.rent);
+    if(st.code==='ok'||st.code==='pre')settledN++;
+    if(st.code==='grey')pendingN++;
+    if((st.code==='due'||st.code==='part')&&t.rent!=null)unpaid+=num(t.rent)-num(st.paid);
+  });
+  state.payments.filter(function(p){return p.month===curMonth;}).forEach(function(p){cash+=num(p.cash);off+=num(p.offset);});
+  var order={due:0,part:1,grey:2,pre:3,ok:4};
+  var list=active.filter(matchQ).slice().sort(function(a,b){
+    return order[rentStatus(a,state.payments,curMonth).code]-order[rentStatus(b,state.payments,curMonth).code]||a.slot.localeCompare(b.slot);
+  });
+  var h='<div class="hero"><div class="k">'+monthLabel(curMonth)+' 應收租金</div><div class="big">'+fmt(due)+'</div>'
+    +'<div class="grid"><div class="stat"><div class="n">'+fmt(cash)+'</div><div class="l">實收</div></div>'
+    +'<div class="stat"><div class="n">'+fmt(off)+'</div><div class="l">LA／抵扣</div></div>'
+    +'<div class="stat"><div class="n">'+fmt(unpaid)+'</div><div class="l">未收</div></div>'
+    +'<div class="stat"><div class="n">'+settledN+' 格已交齊</div><div class="l">'+pendingN+' 格待補資料</div></div></div></div>';
+  h+='<input class="search" placeholder="搜尋格號／格主" value="'+esc(searchQ)+'" oninput="searchQ=this.value;render();var el=document.querySelector(\'.search\');el.focus();el.setSelectionRange(el.value.length,el.value.length)">';
+  h+='<button class="btn d" onclick="openPayment()">＋ 登記收款</button>';
+  h+='<div class="sect"><b>租緊格位（'+list.length+'）</b><span>撳一格睇記錄</span></div>';
+  h+=list.map(function(t){
+    var st=rentStatus(t,state.payments,curMonth);
+    return '<div class="card '+st.code+'" onclick="openTenancyRent(\''+t.id+'\')"><div class="row">'
+      +'<div class="code">'+esc(t.slot)+'</div><div class="grow"><div class="nm">'+esc(t.owner)+'</div>'
+      +'<div class="meta">月租 '+(t.rent==null?'待補':fmt(t.rent))
+      +(t.paidThrough?'　已交到 '+esc(t.paidThrough):'')
+      +(t.laBalance!=null?'　LA餘額 '+fmt(t.laBalance):'')+'</div>'
+      +(t.notes?'<div class="meta">'+esc(t.notes)+'</div>':'')+'</div>'
+      +'<div class="amt"><div class="v">'+fmt(st.paid||0)+'</div><span class="tag t-'+st.code+'">'+st.label+'</span></div>'
+      +'</div></div>';
+  }).join('');
+  return h;
+}
+function openTenancyRent(id){
+  var t=tenancyById(id);if(!t)return;
+  var pays=state.payments.filter(function(p){return p.tenancyId===id;}).sort(function(a,b){return a.month<b.month?1:-1;});
+  var h='<h3>'+esc(t.slot)+'　'+esc(t.owner)+'</h3>'
+    +'<div class="meta" style="margin-bottom:12px">月租 '+(t.rent==null?'待補':fmt(t.rent))+'　狀態 '+esc(t.status)
+    +(t.paidThrough?'　已交到 '+esc(t.paidThrough):'')+(t.laBalance!=null?'　LA餘額 '+fmt(t.laBalance):'')+'</div>'
+    +'<button class="btn d" onclick="openPayment(\''+id+'\')">＋ 登記收款</button>'
+    +'<div class="sect"><b>收款記錄</b></div>';
+  h+=pays.length?pays.map(function(p){
+    return '<div class="card"><div class="row"><div class="grow"><b>'+esc(p.month)+'</b>　'+esc(p.method||'')
+      +'<div class="meta">'+esc(p.date||'')+(p.notes?'　'+esc(p.notes):'')+'</div></div>'
+      +'<div class="amt"><div class="v">'+fmt(num(p.cash)+num(p.offset))+'</div>'
+      +'<div class="meta">實收 '+fmt(p.cash)+'　抵扣 '+fmt(p.offset)+'</div></div></div>'
+      +'<div class="brow"><button class="btn sm" onclick="genRentDoc(\''+p.id+'\')">生成收款記錄</button>'
+      +'<button class="btn sm" onclick="openPayment(\''+id+'\',\''+p.id+'\')">修改</button>'
+      +'<button class="btn sm r" onclick="delPayment(\''+p.id+'\')">刪除</button></div></div>';
+  }).join(''):'<div class="hint">未有收款記錄</div>';
+  h+='<div class="brow"><button class="btn" onclick="closeSheet()">關閉</button></div>';
+  showSheet(h);
+}
+function tenancyOptions(sel,includeDeparted){
+  return state.tenancies.filter(function(t){return includeDeparted?t.status!=='公司格'&&t.status!=='空置':t.status==='租緊';})
+    .slice().sort(function(a,b){return a.slot.localeCompare(b.slot);})
+    .map(function(t){return '<option value="'+t.id+'"'+(t.id===sel?' selected':'')+'>'+esc(t.slot)+' '+esc(t.owner)+(t.status==='已退租'?'（已退租）':'')+'</option>';}).join('');
+}
+function openPayment(tenancyId,payId){
+  var p=payId?state.payments.filter(function(x){return x.id===payId;})[0]:null;
+  var tid=p?p.tenancyId:(tenancyId||'');
+  var t=tid?tenancyById(tid):null;
+  var today=new Date().toISOString().slice(0,10);
+  showSheet('<h3>'+(p?'修改收款':'登記收款')+'</h3>'
+    +'<div class="field"><label>格位／格主</label><select id="f_ten">'+tenancyOptions(tid,false)+'</select></div>'
+    +'<div class="g2"><div class="field"><label>月份</label><input id="f_month" type="month" value="'+esc(p?p.month:curMonth)+'"></div>'
+    +'<div class="field"><label>日期</label><input id="f_date" type="date" value="'+esc(p?p.date:today)+'"></div></div>'
+    +'<div class="g2"><div class="field"><label>實收金額</label><input id="f_cash" type="number" inputmode="decimal" value="'+(p?p.cash:(t&&t.rent!=null?t.rent:''))+'"></div>'
+    +'<div class="field"><label>LA／抵扣金額</label><input id="f_off" type="number" inputmode="decimal" value="'+(p?p.offset:0)+'"></div></div>'
+    +'<div class="field"><label>方式</label><select id="f_method">'
+    +['現金','FPS 轉數快','銀行轉賬','PayMe','其他'].map(function(m){return '<option'+(p&&p.method===m?' selected':'')+'>'+m+'</option>';}).join('')+'</select></div>'
+    +'<div class="field"><label>已交到邊個月（預交先填）</label><input id="f_through" type="month" value="'+esc(p?p.paidThrough||'':'')+'"></div>'
+    +'<div class="field"><label>備註</label><input id="f_notes" value="'+esc(p?p.notes||'':'')+'"></div>'
+    +'<div class="hint">實收＋抵扣夠月租就係已交齊。抵扣會自動扣減格主 LA 餘額（如有填）。</div>'
+    +'<button class="btn d" onclick="savePayment(\''+(payId||'')+'\')">儲存</button>'
+    +'<div class="brow"><button class="btn" onclick="closeSheet()">取消</button></div>');
+}
+function savePayment(payId){
+  var tid=document.getElementById('f_ten').value,t=tenancyById(tid);if(!t)return;
+  var cash=num(document.getElementById('f_cash').value),off=num(document.getElementById('f_off').value);
+  var through=document.getElementById('f_through').value;
+  var old=payId?state.payments.filter(function(x){return x.id===payId;})[0]:null;
+  if(old&&old.tenancyId===tid&&t.laBalance!=null)t.laBalance=num(t.laBalance)+num(old.offset);
+  if(t.laBalance!=null&&off>0)t.laBalance=Math.max(0,num(t.laBalance)-off);
+  var rec={id:old?old.id:uid('p'),tenancyId:tid,slot:t.slot,owner:t.owner,
+    month:document.getElementById('f_month').value||curMonth,rent:t.rent,
+    cash:cash,offset:off,date:document.getElementById('f_date').value,
+    method:document.getElementById('f_method').value,paidThrough:through,
+    notes:document.getElementById('f_notes').value.trim()};
+  if(old)state.payments[state.payments.indexOf(old)]=rec;else state.payments.push(rec);
+  if(through&&(!t.paidThrough||through>t.paidThrough))t.paidThrough=through;
+  closeSheet();render();saveState();
+}
+function delPayment(id){
+  var p=state.payments.filter(function(x){return x.id===id;})[0];if(!p)return;
+  if(!confirm('刪除呢筆收款記錄？'))return;
+  var t=tenancyById(p.tenancyId);
+  if(t&&t.laBalance!=null&&num(p.offset)>0)t.laBalance=num(t.laBalance)+num(p.offset);
+  state.payments=state.payments.filter(function(x){return x.id!==id;});
+  closeSheet();render();saveState();
+}
+
+/* ----- ② 結算管理 ----- */
+function viewSettle(){
+  var list=state.settlements.slice().sort(function(a,b){return a.from<b.from?1:-1;});
+  var unpaid=list.filter(function(s){return s.status!=='已俾';}).reduce(function(x,s){return x+num(s.settle);},0);
+  var h='<div class="hero"><div class="k">結算管理（同租金分開，唔互扣）</div><div class="big">'+fmt(unpaid)+'</div>'
+    +'<div class="grid"><div class="stat"><div class="n">'+list.length+' 筆</div><div class="l">結算記錄</div></div>'
+    +'<div class="stat"><div class="n">'+num(state.settings.feePct)+'%</div><div class="l">公司手續費</div></div></div></div>'
+    +'<button class="btn d" onclick="openSettlement()">＋ 新增結數（格主想結先入）</button>'
+    +'<div class="sect"><b>結算記錄</b></div>';
+  h+=list.length?list.map(function(s){
+    return '<div class="card '+(s.status==='已俾'?'ok':'part')+'"><div class="row">'
+      +'<div class="code">'+esc(s.slot)+'</div><div class="grow"><div class="nm">'+esc(s.owner)+'</div>'
+      +'<div class="meta">'+esc(s.from)+' 至 '+esc(s.to)+'　營業額 '+fmt(s.turnover)+'　手續費 '+num(s.feePct)+'% −'+fmt(s.fee)+'</div>'
+      +(s.notes?'<div class="meta">'+esc(s.notes)+'</div>':'')+'</div>'
+      +'<div class="amt"><div class="v">'+fmt(s.settle)+'</div><span class="tag '+(s.status==='已俾'?'t-ok':'t-part')+'">'+esc(s.status||'未俾')+'</span></div></div>'
+      +'<div class="brow"><button class="btn sm p" onclick="genSettleDoc(\''+s.id+'\')">生成結算記錄</button>'
+      +'<button class="btn sm" onclick="openSettlement(\''+s.id+'\')">修改</button>'
+      +'<button class="btn sm r" onclick="delSettlement(\''+s.id+'\')">刪除</button></div></div>';
+  }).join(''):'<div class="hint">未有結算記錄。格主想結數嗰陣，撳上面入幾號至幾號營業額。</div>';
+  return h;
+}
+function settlePreview(){
+  var c=settleCalc(document.getElementById('s_turn').value,state.settings.feePct);
+  document.getElementById('s_preview').innerHTML='營業額 '+fmt(c.turnover)+'　−　手續費 '+num(c.feePct)+'%（'+fmt(c.fee)+'）　＝　<b>結算金額 '+fmt(c.settle)+'</b>';
+}
+function openSettlement(id){
+  var s=id?state.settlements.filter(function(x){return x.id===id;})[0]:null;
+  var today=new Date().toISOString().slice(0,10);
+  showSheet('<h3>'+(s?'修改結數':'新增結數')+'</h3>'
+    +'<div class="field"><label>格位／格主（退租都可以結尾數）</label><select id="s_ten">'+tenancyOptions(s?s.tenancyId:'',true)+'</select></div>'
+    +'<div class="g2"><div class="field"><label>結算期由</label><input id="s_from" type="date" value="'+esc(s?s.from:'')+'"></div>'
+    +'<div class="field"><label>至</label><input id="s_to" type="date" value="'+esc(s?s.to:'')+'"></div></div>'
+    +'<div class="field"><label>呢段期間營業額</label><input id="s_turn" type="number" inputmode="decimal" value="'+(s?s.turnover:'')+'" oninput="settlePreview()"></div>'
+    +'<div class="hint" id="s_preview"></div>'
+    +'<div class="g2"><div class="field"><label>付款方式</label><select id="s_method">'
+    +['銀行轉賬','FPS 轉數快','現金','PayMe','其他'].map(function(m){return '<option'+(s&&s.method===m?' selected':'')+'>'+m+'</option>';}).join('')+'</select></div>'
+    +'<div class="field"><label>狀態</label><select id="s_status"><option'+(s&&s.status==='未俾'?' selected':'')+'>未俾</option><option'+(s&&s.status==='已俾'?' selected':'')+'>已俾</option></select></div></div>'
+    +'<div class="field"><label>付款日期</label><input id="s_paydate" type="date" value="'+esc(s?s.payDate||'':today)+'"></div>'
+    +'<div class="field"><label>備註</label><input id="s_notes" value="'+esc(s?s.notes||'':'')+'"></div>'
+    +'<button class="btn d" onclick="saveSettlement(\''+(id||'')+'\')">儲存結數</button>'
+    +'<div class="brow"><button class="btn" onclick="closeSheet()">取消</button></div>');
+  settlePreview();
+}
+function saveSettlement(id){
+  var tid=document.getElementById('s_ten').value,t=tenancyById(tid);if(!t)return;
+  var from=document.getElementById('s_from').value,to=document.getElementById('s_to').value;
+  var turn=num(document.getElementById('s_turn').value);
+  if(!from||!to||from>to){alert('請填啱結算期（幾號至幾號）');return;}
+  if(!(turn>0)){alert('請填營業額');return;}
+  var old=id?state.settlements.filter(function(x){return x.id===id;})[0]:null;
+  var cand={tenancyId:tid,slot:t.slot,owner:t.owner,from:from,to:to};
+  var dup=findOverlap(state.settlements,cand,id||null);
+  if(dup.length&&!confirm('⚠ 結算期同舊記錄重疊：\n'+dup.map(function(d){return d.slot+' '+d.owner+' '+d.from+' 至 '+d.to+'（'+fmt(d.settle)+'）';}).join('\n')+'\n\n確定唔係重複結數，先好繼續。'))return;
+  var feePct=old?num(old.feePct):num(state.settings.feePct);
+  var c=settleCalc(turn,feePct);
+  var rec={id:old?old.id:uid('s'),tenancyId:tid,slot:t.slot,owner:t.owner,from:from,to:to,
+    turnover:c.turnover,feePct:c.feePct,fee:c.fee,settle:c.settle,
+    method:document.getElementById('s_method').value,status:document.getElementById('s_status').value,
+    payDate:document.getElementById('s_paydate').value,notes:document.getElementById('s_notes').value.trim(),
+    createdAt:old?old.createdAt:new Date().toISOString()};
+  if(old)state.settlements[state.settlements.indexOf(old)]=rec;else state.settlements.push(rec);
+  closeSheet();render();saveState();
+}
+function delSettlement(id){
+  if(!confirm('刪除呢筆結算記錄？'))return;
+  state.settlements=state.settlements.filter(function(x){return x.id!==id;});
+  render();saveState();
+}
+
+/* ----- 租戶管理 ----- */
+function viewMaster(){
+  var list=state.tenancies.filter(matchQ).slice().sort(function(a,b){return a.slot.localeCompare(b.slot)||String(a.start).localeCompare(String(b.start));});
+  var h='<input class="search" placeholder="搜尋格號／格主" value="'+esc(searchQ)+'" oninput="searchQ=this.value;render();var el=document.querySelector(\'.search\');el.focus();el.setSelectionRange(el.value.length,el.value.length)">'
+    +'<button class="btn d" onclick="openTenancy()">＋ 新增格位／格主</button>'
+    +'<div class="sect"><b>全部格位（'+list.length+'）</b><span>撳入去改資料</span></div>';
+  h+=list.map(function(t){
+    var bankOk=t.bank&&t.acctNo;
+    return '<div class="card '+(t.status==='租緊'?'ok':'grey')+'" onclick="openTenancy(\''+t.id+'\')"><div class="row">'
+      +'<div class="code">'+esc(t.slot)+'</div><div class="grow"><div class="nm">'+esc(t.owner)+'</div>'
+      +'<div class="meta">'+esc(t.status)+'　月租 '+(t.rent==null?'待補':fmt(t.rent))
+      +(t.start?'　入租 '+esc(t.start):'')+(t.end?'　退租 '+esc(t.end):'')
+      +'　銀行資料 '+(bankOk?'已填':'未填')+'</div>'
+      +(t.notes?'<div class="meta">'+esc(t.notes)+'</div>':'')+'</div></div></div>';
+  }).join('');
+  return h;
+}
+function field(id,label,val,type){return '<div class="field"><label>'+label+'</label><input id="'+id+'" type="'+(type||'text')+'" value="'+esc(val==null?'':val)+'"></div>';}
+function openTenancy(id){
+  var t=id?tenancyById(id):{slot:'',owner:'',rent:'',status:'租緊'};
+  showSheet('<h3>'+(id?'修改格主資料':'新增格位／格主')+'</h3>'
+    +'<div class="g2">'+field('t_slot','格號',t.slot)+field('t_owner','格主名',t.owner)+'</div>'
+    +'<div class="g2">'+field('t_rent','月租（留空＝待補）',t.rent,'number')
+    +'<div class="field"><label>狀態</label><select id="t_status">'
+    +['租緊','已退租','公司格','空置'].map(function(s){return '<option'+(t.status===s?' selected':'')+'>'+s+'</option>';}).join('')+'</select></div></div>'
+    +'<div class="g2">'+field('t_start','入租日期',t.start,'date')+field('t_end','退租日期',t.end,'date')+'</div>'
+    +'<div class="g2">'+field('t_due','每月到期日（幾號）',t.dueDay,'number')+field('t_deposit','按金',t.deposit,'number')+'</div>'
+    +field('t_phone','電話／WhatsApp',t.phone)
+    +'<div class="g2">'+field('t_bank','銀行',t.bank)+field('t_acctname','戶口名稱',t.acctName)+'</div>'
+    +'<div class="g2">'+field('t_acctno','戶口號碼',t.acctNo)+field('t_fps','FPS 轉數快',t.fps)+'</div>'
+    +'<div class="g2">'+field('t_la','LA 餘額（留空＝未知）',t.laBalance,'number')+field('t_through','已交租到（月份）',t.paidThrough,'month')+'</div>'
+    +field('t_notes','備註',t.notes)
+    +'<button class="btn d" onclick="saveTenancy(\''+(id||'')+'\')">儲存</button>'
+    +(id?'<div class="brow"><button class="btn r" onclick="delTenancy(\''+id+'\')">刪除呢個格主記錄</button></div>':'')
+    +'<div class="brow"><button class="btn" onclick="closeSheet()">取消</button></div>');
+}
+function val(id){return document.getElementById(id).value.trim();}
+function numOrNull(id){var v=val(id);return v===''?null:num(v);}
+function saveTenancy(id){
+  if(!val('t_slot')||!val('t_owner')){alert('請填格號同格主名');return;}
+  var rec={id:id||uid('t'),slot:val('t_slot').toUpperCase(),owner:val('t_owner'),
+    rent:numOrNull('t_rent'),status:val('t_status'),start:val('t_start'),end:val('t_end'),
+    dueDay:val('t_due'),deposit:numOrNull('t_deposit'),phone:val('t_phone'),
+    bank:val('t_bank'),acctName:val('t_acctname'),acctNo:val('t_acctno'),fps:val('t_fps'),
+    laBalance:numOrNull('t_la'),paidThrough:val('t_through'),notes:val('t_notes')};
+  if(id){var i=state.tenancies.findIndex(function(x){return x.id===id;});state.tenancies[i]=rec;}
+  else state.tenancies.push(rec);
+  closeSheet();render();saveState();
+}
+function delTenancy(id){
+  var t=tenancyById(id);
+  if(!confirm('刪除 '+t.slot+' '+t.owner+'？佢嘅收款／結算歷史記錄會保留，但主檔會冇咗。退租建議改狀態做「已退租」，唔好刪。'))return;
+  state.tenancies=state.tenancies.filter(function(x){return x.id!==id;});
+  closeSheet();render();saveState();
+}
+
+/* ----- 設定 ----- */
+function viewSettings(){
+  return '<div class="sect"><b>管理員設定</b></div>'
+    +'<div class="card"><div class="field"><label>公司手續費 %（結算用，改咗唔影響舊記錄）</label>'
+    +'<input id="set_fee" type="number" step="0.1" value="'+num(state.settings.feePct)+'"></div>'
+    +'<button class="btn p" onclick="saveFee()">儲存手續費</button>'
+    +'<div class="hint">而家：結算金額 ＝ 營業額 × '+(100-num(state.settings.feePct)).toFixed(1)+'%（四捨五入到元）</div></div>'
+    +'<div class="sect"><b>匯出／匯入</b></div>'
+    +'<div class="card"><div class="brow" style="margin-top:0"><button class="btn" onclick="exportCSV(\'rent\')">匯出租金 CSV</button>'
+    +'<button class="btn" onclick="exportCSV(\'settle\')">匯出結算 CSV</button></div>'
+    +'<div class="brow"><button class="btn" onclick="exportCSV(\'master\')">匯出格主主檔 CSV</button></div>'
+    +'<div class="field" style="margin-top:12px"><label>匯入格主主檔 CSV（秘書填好嗰份，貼上內容）</label>'
+    +'<textarea id="import_csv" rows="5" placeholder="格號,格主,月租,電話,銀行,戶口名稱,戶口號碼,FPS,..."></textarea></div>'
+    +'<button class="btn p" onclick="importMaster()">匯入主檔</button></div>'
+    +'<div class="sect"><b>戶口</b></div>'
+    +'<div class="sect"><b>管理員授權</b></div><div class="card">'
+    +ADMIN_LIST.map(function(a){
+      return '<div class="pay"><span class="m">'+esc(a.email)+(a.role==='owner'?'（最高權限）':'')+'</span>'
+        +(isOwner(auth.user.email)&&a.email!==OWNER_EMAIL?'<button onclick="removeAdmin(\''+esc(a.email)+'\')">取消授權</button>':'')
+        +'</div>';
+    }).join('')
+    +(isOwner(auth.user.email)
+      ?'<div class="field" style="margin-top:12px"><label>加管理員電郵（例如秘書）</label><input id="new_admin" type="email" placeholder="name@example.com"></div>'
+       +'<button class="btn p" onclick="addAdmin()">加管理員</button>'
+       +'<div class="hint">只有你（最高權限）可以加/取消管理員。取消後對方即刻入唔到、睇唔到資料。</div>'
+      :'<div class="hint">管理員授權只有最高權限可以更改。</div>')
+    +'</div>'
+    +'<div class="card"><div class="meta">登入：'+esc(auth.user.email)+'</div>'
+    +'<div class="brow"><button class="btn" onclick="startApp()">重新載入雲端資料</button>'
+    +'<button class="btn r" onclick="doLogout()">登出</button></div></div>';
+}
+function addAdmin(){
+  if(!isOwner(auth.user.email)){alert('只有最高權限可以加管理員');return;}
+  var em=document.getElementById('new_admin').value.trim().toLowerCase();
+  if(!em||em.indexOf('@')<0){alert('請輸入正確電郵');return;}
+  fetch(SB_URL+'/rest/v1/midas236_admins',{method:'POST',headers:Object.assign(sbHeaders(),{'Prefer':'resolution=merge-duplicates'}),
+    body:JSON.stringify({email:em,role:'admin'})})
+  .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);alert('已加管理員：'+em+'\n佢用呢個電郵註冊/登入就入到');startApp();})
+  .catch(function(e){alert('加管理員失敗：'+e.message);});
+}
+function removeAdmin(em){
+  if(!isOwner(auth.user.email)){alert('只有最高權限可以取消管理員');return;}
+  if(!confirm('取消 '+em+' 嘅管理員授權？\n取消後佢即刻入唔到、睇唔到任何資料。'))return;
+  fetch(SB_URL+'/rest/v1/midas236_admins?email=eq.'+encodeURIComponent(em),{method:'DELETE',headers:sbHeaders()})
+  .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);alert('已取消授權：'+em);startApp();})
+  .catch(function(e){alert('取消失敗：'+e.message);});
+}
+function saveFee(){
+  if(!isOwner(auth.user.email)){alert('手續費只有最高權限可以改');return;}
+  var v=num(document.getElementById('set_fee').value);
+  if(v<0||v>=100){alert('手續費要喺 0 至 100 之間');return;}
+  state.settings.feePct=v;render();saveState();alert('手續費已改做 '+v+'%，只影響之後新結算');
+}
+
+/* ----- CSV ----- */
+function csvEsc(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+function download(name,text){
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/csv;charset=utf-8'}));
+  a.download=name;a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+}
+function exportCSV(kind){
+  var rows;
+  if(kind==='rent'){
+    rows=[['月份','格號','格主','月租','實收','抵扣','日期','方式','已交到','備註']];
+    state.payments.slice().sort(function(a,b){return a.month<b.month?-1:1;}).forEach(function(p){
+      rows.push([p.month,p.slot,p.owner,p.rent,p.cash,p.offset,p.date,p.method,p.paidThrough||'',p.notes||'']);});
+    download('Midas236_租金.csv',rows.map(function(r){return r.map(csvEsc).join(',');}).join('\r\n'));
+  }else if(kind==='settle'){
+    rows=[['格號','格主','結算期由','結算期至','營業額','手續費%','手續費','結算金額','付款方式','付款日期','狀態','備註']];
+    state.settlements.forEach(function(s){rows.push([s.slot,s.owner,s.from,s.to,s.turnover,s.feePct,s.fee,s.settle,s.method,s.payDate,s.status,s.notes||'']);});
+    download('Midas236_結算.csv',rows.map(function(r){return r.map(csvEsc).join(',');}).join('\r\n'));
+  }else{
+    rows=[['格號','格主','狀態','月租','電話','銀行','戶口名稱','戶口號碼','FPS','按金','入租日期','退租日期','每月到期日','LA餘額','已交租到','備註']];
+    state.tenancies.forEach(function(t){rows.push([t.slot,t.owner,t.status,t.rent,t.phone,t.bank,t.acctName,t.acctNo,t.fps,t.deposit,t.start,t.end,t.dueDay,t.laBalance,t.paidThrough,t.notes]);});
+    download('Midas236_格主主檔.csv',rows.map(function(r){return r.map(csvEsc).join(',');}).join('\r\n'));
+  }
+}
+function parseCSV(text){
+  var rows=[],row=[],cur='',q=false;
+  text=text.replace(/^\uFEFF/,'');
+  for(var i=0;i<text.length;i++){
+    var c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=c;}
+    else if(c==='"')q=true;
+    else if(c===','){row.push(cur);cur='';}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cur);cur='';if(row.join('').trim())rows.push(row);row=[];}
+    else cur+=c;
+  }
+  row.push(cur);if(row.join('').trim())rows.push(row);
+  return rows;
+}
+function importMaster(){
+  var text=document.getElementById('import_csv').value;
+  if(!text.trim()){alert('請先貼上 CSV 內容');return;}
+  var rows=parseCSV(text);if(rows.length<2){alert('CSV 冇資料行');return;}
+  var head=rows[0].map(function(h){return h.trim();});
+  function idx(names){for(var i=0;i<names.length;i++){var j=head.indexOf(names[i]);if(j>=0)return j;}return -1;}
+  var map={slot:idx(['格號','slot']),owner:idx(['格主','owner']),status:idx(['狀態','status']),
+    rent:idx(['月租','月租(HKD)','rent']),phone:idx(['電話','電話/WhatsApp','phone']),bank:idx(['銀行','bank']),
+    acctName:idx(['戶口名稱','acctName']),acctNo:idx(['戶口號碼','acctNo']),fps:idx(['FPS','FPS轉數快','fps']),
+    deposit:idx(['按金','deposit']),start:idx(['入租日期','合約開始','start']),end:idx(['退租日期','合約結束','end']),
+    dueDay:idx(['每月到期日','dueDay']),laBalance:idx(['LA餘額','預交/LA餘額','laBalance']),
+    paidThrough:idx(['已交租到','已交租到(YYYY-MM)','paidThrough']),notes:idx(['備註','notes'])};
+  if(map.slot<0||map.owner<0){alert('CSV 要有「格號」同「格主」欄');return;}
+  var updated=0,added=0;
+  rows.slice(1).forEach(function(r){
+    var slot=(r[map.slot]||'').trim().toUpperCase(),owner=(r[map.owner]||'').trim();
+    if(!slot||!owner)return;
+    var t=state.tenancies.filter(function(x){return x.slot===slot&&x.owner===owner;})[0]
+      ||state.tenancies.filter(function(x){return x.slot===slot&&x.status==='租緊';})[0];
+    if(!t){t={id:uid('t'),slot:slot,owner:owner,status:'租緊'};state.tenancies.push(t);added++;}
+    else updated++;
+    t.slot=slot;t.owner=owner;
+    ['status','phone','bank','acctName','acctNo','fps','start','end','dueDay','paidThrough','notes'].forEach(function(k){
+      if(map[k]>=0&&(r[map[k]]||'').trim()!=='')t[k]=r[map[k]].trim();});
+    ['rent','deposit','laBalance'].forEach(function(k){
+      if(map[k]>=0&&(r[map[k]]||'').trim()!=='')t[k]=num(r[map[k]]);});
+  });
+  render();saveState();
+  alert('匯入完成：更新 '+updated+' 格，新增 '+added+' 格');
+}
+
+/* ----- 生成文件 ----- */
+function docHTML(title,rows,totalLabel,total,bankWarn){
+  return '<!doctype html><html lang="zh-HK"><head><meta charset="utf-8"><title>'+esc(title)+'</title>'
+    +'<style>body{font-family:"PingFang HK","Microsoft JhengHei",sans-serif;color:#0F172A;margin:24px}'
+    +'.head{background:#0F172A;color:#fff;padding:18px 20px;border-radius:12px}.head h1{margin:0;font-size:22px}.head p{margin:4px 0 0;color:#93A4C4;font-size:13px}'
+    +'table{width:100%;border-collapse:collapse;margin:18px 0}td{padding:10px 12px;border-bottom:1px solid #E5E9F0;font-size:15px}'
+    +'td.k{color:#64748B;width:38%}.total{border:2px solid #B8860B;border-radius:12px;padding:16px 20px;text-align:right}'
+    +'.total .l{color:#64748B;font-size:13px}.total .v{font-size:32px;font-weight:800}'
+    +'.warn{color:#C0392B;background:#FDECEA;padding:10px 12px;border-radius:10px;margin:12px 0}'
+    +'.sign{display:flex;gap:40px;margin-top:48px}.sign div{flex:1;border-top:1px solid #0F172A;padding-top:8px;font-size:13px;color:#64748B}'
+    +'button{padding:12px 20px;font-size:15px;border:none;border-radius:10px;background:#0F172A;color:#fff;cursor:pointer}@media print{button{display:none}}'
+    +'</style></head><body><div class="head"><h1>Midas Studio 236</h1><p>'+esc(title)+'</p></div>'
+    +(bankWarn?'<div class="warn">⚠ 銀行資料未填，請先喺格主主檔補返銀行／戶口資料。</div>':'')
+    +'<table>'+rows.map(function(r){return '<tr><td class="k">'+esc(r[0])+'</td><td>'+esc(r[1])+'</td></tr>';}).join('')+'</table>'
+    +'<div class="total"><div class="l">'+esc(totalLabel)+'</div><div class="v">'+fmt(total)+'</div></div>'
+    +'<div class="sign"><div>經手人簽署</div><div>批核簽署</div></div>'
+    +'<p style="color:#64748B;font-size:12px;margin-top:24px">生成日期：'+new Date().toLocaleDateString('zh-HK')+'</p>'
+    +'<button onclick="window.print()">列印／存 PDF</button></body></html>';
+}
+function openDoc(html){
+  var w=window.open('','_blank');
+  if(!w){alert('瀏覽器封鎖咗彈出視窗，請容許彈出再試');return;}
+  w.document.write(html);w.document.close();
+}
+function bankRows(t){
+  if(!t)return[['銀行資料','未填']];
+  return [['銀行',t.bank||'未填'],['戶口名稱',t.acctName||'未填'],['戶口號碼',t.acctNo||'未填'],['FPS 轉數快',t.fps||'未填']];
+}
+function genSettleDoc(id){
+  var s=state.settlements.filter(function(x){return x.id===id;})[0];if(!s)return;
+  var t=tenancyById(s.tenancyId);
+  var rows=[['格主',s.owner],['格號',s.slot],['結算期',s.from+' 至 '+s.to],
+    ['營業額',fmt(s.turnover)],['公司手續費',num(s.feePct)+'%（−'+fmt(s.fee)+'）']]
+    .concat(bankRows(t))
+    .concat([['付款方式',s.method||''],['付款日期',s.payDate||''],['狀態',s.status||'未俾'],['備註',s.notes||'']]);
+  openDoc(docHTML('結算記錄',rows,'結算金額',s.settle,!(t&&t.bank&&t.acctNo)));
+}
+function genRentDoc(id){
+  var p=state.payments.filter(function(x){return x.id===id;})[0];if(!p)return;
+  var t=tenancyById(p.tenancyId);
+  var rows=[['格主',p.owner],['格號',p.slot],['月份',p.month],['月租',p.rent==null?'待補':fmt(p.rent)],
+    ['實收',fmt(p.cash)],['LA／抵扣',fmt(p.offset)],['方式',p.method||''],['日期',p.date||''],
+    ['已交到',p.paidThrough||''],['備註',p.notes||'']];
+  openDoc(docHTML('收款記錄',rows,'實收＋抵扣',num(p.cash)+num(p.offset),false));
+}
+
+/* ----- 彈窗 ----- */
+function showSheet(h){document.getElementById('panel').innerHTML=h;document.getElementById('sheet').classList.add('on');}
+function closeSheet(){document.getElementById('sheet').classList.remove('on');}
+
+/* ===== 啟動 ===== */
+if(typeof document!=='undefined'&&document.getElementById('app')){
+  ensureAuth().then(function(a){auth=a;startApp();});
+}
+if(typeof module!=='undefined'&&module.exports){
+  module.exports={settleCalc:settleCalc,overlaps:overlaps,findOverlap:findOverlap,rentStatus:rentStatus,parseCSV:parseCSV,SEED:SEED};
+}
+</script>
+</body>
+</html>
