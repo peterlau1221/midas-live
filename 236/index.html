@@ -47,6 +47,7 @@ input,select,textarea{border:1.5px solid var(--line);border-radius:10px;padding:
 .login h2{margin:0 0 4px}.login p{color:#666;font-size:14px}
 #syncBar{font-size:12px;color:var(--sub);text-align:center;padding:4px}
 @media print{.nav,.top .mon{display:none}}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.thumb{position:relative}.thumb img{width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid #ddd}.thumb button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:none;background:#c0392b;color:#fff;font-size:13px;line-height:1}.viewer img{width:100%;border-radius:10px;margin-bottom:10px}
 </style>
 </head>
 <body>
@@ -326,6 +327,7 @@ function openTenancyRent(id){
       +'<div class="amt"><div class="v">'+fmt(num(p.cash)+num(p.offset))+'</div>'
       +'<div class="meta">實收 '+fmt(p.cash)+'　抵扣 '+fmt(p.offset)+'</div></div></div>'
       +'<div class="brow"><button class="btn sm" onclick="genRentDoc(\''+p.id+'\')">生成收款記錄</button>'
+      +(p.photos&&p.photos.length?'<button class="btn sm" onclick="viewPhotos(\'rent\',\''+p.id+'\')">📷 '+p.photos.length+'</button>':'')
       +'<button class="btn sm" onclick="openPayment(\''+id+'\',\''+p.id+'\')">修改</button>'
       +'<button class="btn sm r" onclick="delPayment(\''+p.id+'\')">刪除</button></div></div>';
   }).join(''):'<div class="hint">未有收款記錄</div>';
@@ -337,11 +339,70 @@ function tenancyOptions(sel,includeDeparted){
     .slice().sort(function(a,b){return a.slot.localeCompare(b.slot);})
     .map(function(t){return '<option value="'+t.id+'"'+(t.id===sel?' selected':'')+'>'+esc(t.slot)+' '+esc(t.owner)+(t.status==='已退租'?'（已退租）':'')+'</option>';}).join('');
 }
+
+/* ----- 相片上載（交租／結算證明，私人 bucket，管理員先睇到） ----- */
+var formPhotos=[],formPhotoRemove=[];
+function photoField(kind){
+  return '<div class="field"><label>相片（入數紙／轉賬截圖，可多張）</label>'
+    +'<input type="file" accept="image/*" multiple onchange="handlePhotos(this,\''+kind+'\')">'
+    +'<div class="thumbs" id="photo_thumbs"></div><div class="hint" id="photo_msg"></div></div>';
+}
+function signedUrl(path){
+  return fetch(SB_URL+'/storage/v1/object/sign/midas236-photos/'+path,{method:'POST',headers:sbHeaders(),body:JSON.stringify({expiresIn:3600})})
+    .then(function(r){return r.json();}).then(function(j){return j.signedURL?SB_URL+'/storage/v1'+j.signedURL:null;}).catch(function(){return null;});
+}
+function renderThumbs(){
+  var box=document.getElementById('photo_thumbs');if(!box)return;
+  box.innerHTML=formPhotos.map(function(_,i){return '<div class="thumb"><img id="thumb_'+i+'" alt="相片"><button type="button" onclick="removePhoto('+i+')">×</button></div>';}).join('');
+  formPhotos.forEach(function(path,i){signedUrl(path).then(function(u){var im=document.getElementById('thumb_'+i);if(im&&u)im.src=u;});});
+}
+function removePhoto(i){formPhotoRemove.push(formPhotos[i]);formPhotos.splice(i,1);renderThumbs();}
+function compressImg(file){
+  return new Promise(function(res,rej){
+    var img=new Image(),url=URL.createObjectURL(file);
+    img.onload=function(){var scale=Math.min(1,1600/Math.max(img.width,img.height));
+      var c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+      c.toBlob(function(b){b?res(b):rej(new Error('compress'));},'image/jpeg',0.82);};
+    img.onerror=rej;img.src=url;
+  });
+}
+function handlePhotos(input,kind){
+  var files=[].slice.call(input.files||[]);input.value='';
+  var msg=document.getElementById('photo_msg');if(msg)msg.textContent='上載緊…';
+  var chain=Promise.resolve();
+  files.forEach(function(f){
+    chain=chain.then(function(){return compressImg(f);}).then(function(blob){
+      var path=kind+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.jpg';
+      return fetch(SB_URL+'/storage/v1/object/midas236-photos/'+path,{method:'POST',
+        headers:{'apikey':SB_KEY,'Authorization':'Bearer '+auth.access_token,'Content-Type':'image/jpeg'},body:blob})
+        .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);formPhotos.push(path);renderThumbs();});
+    });
+  });
+  chain.then(function(){if(msg)msg.textContent='上載完成 ✓';})
+    .catch(function(e){if(msg)msg.textContent='上載失敗（'+e.message+'），可能未跑相片 SQL。';});
+}
+function applyPhotoRemovals(){
+  formPhotoRemove.forEach(function(path){
+    fetch(SB_URL+'/storage/v1/object/midas236-photos/'+path,{method:'DELETE',headers:sbHeaders()}).catch(function(){});
+  });formPhotoRemove=[];
+}
+function viewPhotos(kind,id){
+  var rec=(kind==='rent'?state.payments:state.settlements).filter(function(x){return x.id===id;})[0];
+  var photos=(rec&&rec.photos)||[];
+  showSheet('<h3>相片（'+photos.length+' 張）</h3><div class="viewer" id="viewer"></div>'
+    +'<div class="brow"><button class="btn" onclick="closeSheet()">關閉</button></div>');
+  var box=document.getElementById('viewer');
+  photos.forEach(function(path){signedUrl(path).then(function(u){if(u){var im=document.createElement('img');im.src=u;box.appendChild(im);}});});
+}
+
 function openPayment(tenancyId,payId){
+  formPhotoRemove=[];
   var p=payId?state.payments.filter(function(x){return x.id===payId;})[0]:null;
   var tid=p?p.tenancyId:(tenancyId||'');
   var t=tid?tenancyById(tid):null;
   var today=new Date().toISOString().slice(0,10);
+  formPhotos=p&&p.photos?p.photos.slice():[];
   showSheet('<h3>'+(p?'修改收款':'登記收款')+'</h3>'
     +'<div class="field"><label>格位／格主</label><select id="f_ten">'+tenancyOptions(tid,false)+'</select></div>'
     +'<div class="g2"><div class="field"><label>月份</label><input id="f_month" type="month" value="'+esc(p?p.month:curMonth)+'"></div>'
@@ -352,9 +413,11 @@ function openPayment(tenancyId,payId){
     +['現金','FPS 轉數快','銀行轉賬','PayMe','其他'].map(function(m){return '<option'+(p&&p.method===m?' selected':'')+'>'+m+'</option>';}).join('')+'</select></div>'
     +'<div class="field"><label>已交到邊個月（預交先填）</label><input id="f_through" type="month" value="'+esc(p?p.paidThrough||'':'')+'"></div>'
     +'<div class="field"><label>備註</label><input id="f_notes" value="'+esc(p?p.notes||'':'')+'"></div>'
+     +photoField('rent')
     +'<div class="hint">實收＋抵扣夠月租就係已交齊。抵扣會自動扣減格主 LA 餘額（如有填）。</div>'
     +'<button class="btn d" onclick="savePayment(\''+(payId||'')+'\')">儲存</button>'
     +'<div class="brow"><button class="btn" onclick="closeSheet()">取消</button></div>');
+  renderThumbs();
 }
 function savePayment(payId){
   var tid=document.getElementById('f_ten').value,t=tenancyById(tid);if(!t)return;
@@ -367,7 +430,7 @@ function savePayment(payId){
     month:document.getElementById('f_month').value||curMonth,rent:t.rent,
     cash:cash,offset:off,date:document.getElementById('f_date').value,
     method:document.getElementById('f_method').value,paidThrough:through,
-    notes:document.getElementById('f_notes').value.trim()};
+    notes:document.getElementById('f_notes').value.trim(),photos:formPhotos.slice()};applyPhotoRemovals();
   if(old)state.payments[state.payments.indexOf(old)]=rec;else state.payments.push(rec);
   if(through&&(!t.paidThrough||through>t.paidThrough))t.paidThrough=through;
   closeSheet();render();saveState();
@@ -397,6 +460,7 @@ function viewSettle(){
       +(s.notes?'<div class="meta">'+esc(s.notes)+'</div>':'')+'</div>'
       +'<div class="amt"><div class="v">'+fmt(s.settle)+'</div><span class="tag '+(s.status==='已俾'?'t-ok':'t-part')+'">'+esc(s.status||'未俾')+'</span></div></div>'
       +'<div class="brow"><button class="btn sm p" onclick="genSettleDoc(\''+s.id+'\')">生成結算記錄</button>'
+      +(s.photos&&s.photos.length?'<button class="btn sm" onclick="viewPhotos(\'settle\',\''+s.id+'\')">📷 '+s.photos.length+'</button>':'')
       +'<button class="btn sm" onclick="openSettlement(\''+s.id+'\')">修改</button>'
       +'<button class="btn sm r" onclick="delSettlement(\''+s.id+'\')">刪除</button></div></div>';
   }).join(''):'<div class="hint">未有結算記錄。格主想結數嗰陣，撳上面入幾號至幾號營業額。</div>';
@@ -407,8 +471,10 @@ function settlePreview(){
   document.getElementById('s_preview').innerHTML='營業額 '+fmt(c.turnover)+'　−　手續費 '+num(c.feePct)+'%（'+fmt(c.fee)+'）　＝　<b>結算金額 '+fmt(c.settle)+'</b>';
 }
 function openSettlement(id){
+  formPhotoRemove=[];
   var s=id?state.settlements.filter(function(x){return x.id===id;})[0]:null;
   var today=new Date().toISOString().slice(0,10);
+  formPhotos=s&&s.photos?s.photos.slice():[];
   showSheet('<h3>'+(s?'修改結數':'新增結數')+'</h3>'
     +'<div class="field"><label>格位／格主（退租都可以結尾數）</label><select id="s_ten">'+tenancyOptions(s?s.tenancyId:'',true)+'</select></div>'
     +'<div class="g2"><div class="field"><label>結算期由</label><input id="s_from" type="date" value="'+esc(s?s.from:'')+'"></div>'
@@ -420,9 +486,10 @@ function openSettlement(id){
     +'<div class="field"><label>狀態</label><select id="s_status"><option'+(s&&s.status==='未俾'?' selected':'')+'>未俾</option><option'+(s&&s.status==='已俾'?' selected':'')+'>已俾</option></select></div></div>'
     +'<div class="field"><label>付款日期</label><input id="s_paydate" type="date" value="'+esc(s?s.payDate||'':today)+'"></div>'
     +'<div class="field"><label>備註</label><input id="s_notes" value="'+esc(s?s.notes||'':'')+'"></div>'
+     +photoField('settle')
     +'<button class="btn d" onclick="saveSettlement(\''+(id||'')+'\')">儲存結數</button>'
     +'<div class="brow"><button class="btn" onclick="closeSheet()">取消</button></div>');
-  settlePreview();
+  settlePreview();renderThumbs();
 }
 function saveSettlement(id){
   var tid=document.getElementById('s_ten').value,t=tenancyById(tid);if(!t)return;
@@ -440,7 +507,7 @@ function saveSettlement(id){
     turnover:c.turnover,feePct:c.feePct,fee:c.fee,settle:c.settle,
     method:document.getElementById('s_method').value,status:document.getElementById('s_status').value,
     payDate:document.getElementById('s_paydate').value,notes:document.getElementById('s_notes').value.trim(),
-    createdAt:old?old.createdAt:new Date().toISOString()};
+    createdAt:old?old.createdAt:new Date().toISOString(),photos:formPhotos.slice()};applyPhotoRemovals();
   if(old)state.settlements[state.settlements.indexOf(old)]=rec;else state.settlements.push(rec);
   closeSheet();render();saveState();
 }
