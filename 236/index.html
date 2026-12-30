@@ -502,8 +502,13 @@ function parseAccountPage(input){
   var box=document.getElementById('ap_preview');box.innerHTML='<div class="hint">讀緊…</div>';
   f.arrayBuffer().then(function(buf){
     var wb=XLSX.read(buf,{type:'array'});
-    var name=wb.SheetNames.filter(function(n){return n.indexOf('對數')>=0;})[0]||wb.SheetNames[1]||wb.SheetNames[0];
-    var rows=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:null});
+    var rows=null;
+    wb.SheetNames.forEach(function(n){
+      if(rows)return;
+      var r=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:null});
+      if(r.some(function(row){return row.some(function(c){return String(c||'').indexOf('結算淨額')>=0;});}))rows=r;
+    });
+    if(!rows)throw new Error('搵唔到對數表');
     var hi=-1,col={};
     rows.forEach(function(r,i){if(hi<0&&r.some(function(c){return String(c||'').indexOf('結算淨額')>=0;})){
       hi=i;r.forEach(function(c,j){var h=String(c||'');
@@ -565,6 +570,7 @@ var settleTab='daily',apMonth='';
 function settleCard(s){
   return '<div class="card '+(s.status==='已俾'?'ok':'part')+'"><div class="row">'
     +'<div class="code">'+esc(s.slot)+'</div><div class="grow"><div class="nm">'+esc(s.owner)+'</div>'
+    +(s.source==='account-page'?'<div class="meta">格：'+esc(state.tenancies.filter(function(t){return t.owner.toLowerCase()===s.owner.toLowerCase()&&t.status==='租緊';}).map(function(t){return t.slot;}).join('、')||'—')+'</div>':'')
     +'<div class="meta">'+esc(s.from)+' 至 '+esc(s.to)+'　營業額 '+fmt(s.turnover)+'　手續費 '+num(s.feePct)+'% −'+fmt(s.fee)
     +(s.already?'　已結算扣減 −'+fmt(s.already):'')+(s.refund?'　退款 −'+fmt(s.refund):'')+'</div>'
     +(s.notes?'<div class="meta">'+esc(s.notes)+'</div>':'')+'</div>'
@@ -618,7 +624,10 @@ function viewSettle(){
   return h;
 }
 function settlePreview(){
-  var c=settleCalc(document.getElementById('s_turn').value,state.settings.feePct);
+  var total=num(document.getElementById('s_turn').value)
+    +num((document.getElementById('s_turn2')||{}).value)
+    +num((document.getElementById('s_turn3')||{}).value);
+  var c=settleCalc(total,state.settings.feePct);
   document.getElementById('s_preview').innerHTML='營業額 '+fmt(c.turnover)+'　−　手續費 '+num(c.feePct)+'%（'+fmt(c.fee)+'）　＝　<b>結算金額 '+fmt(c.settle)+'</b>';
 }
 function openSettlement(id){
@@ -630,7 +639,11 @@ function openSettlement(id){
     +'<div class="field"><label>格位／格主（退租都可以結尾數）</label><select id="s_ten">'+tenancyOptions(s?s.tenancyId:'',true)+'</select></div>'
     +'<div class="g2"><div class="field"><label>結算期由</label><input id="s_from" type="date" value="'+esc(s?s.from:'')+'"></div>'
     +'<div class="field"><label>至</label><input id="s_to" type="date" value="'+esc(s?s.to:'')+'"></div></div>'
-    +'<div class="field"><label>呢段期間營業額</label><input id="s_turn" type="number" inputmode="decimal" value="'+(s?s.turnover:'')+'" oninput="settlePreview()"></div>'
+    +'<div class="field"><label>呢段期間營業額（第一格）</label><input id="s_turn" type="number" inputmode="decimal" value="'+(s?(s.slots&&s.slots[0]?s.slots[0].turnover:s.turnover):'')+'" oninput="settlePreview()"></div>'
+    +'<div class="field"><label>一齊結第二格（唔結就留空）</label><select id="s_ten2"><option value="">— 唔加 —</option>'+tenancyOptions(s&&s.slots&&s.slots[1]?s.slots[1].tenancyId:'',true)+'</select></div>'
+    +'<div class="field"><label>第二格營業額</label><input id="s_turn2" type="number" inputmode="decimal" value="'+(s&&s.slots&&s.slots[1]?s.slots[1].turnover:'')+'" oninput="settlePreview()"></div>'
+    +'<div class="field"><label>一齊結第三格（唔結就留空）</label><select id="s_ten3"><option value="">— 唔加 —</option>'+tenancyOptions(s&&s.slots&&s.slots[2]?s.slots[2].tenancyId:'',true)+'</select></div>'
+    +'<div class="field"><label>第三格營業額</label><input id="s_turn3" type="number" inputmode="decimal" value="'+(s&&s.slots&&s.slots[2]?s.slots[2].turnover:'')+'" oninput="settlePreview()"></div>'
     +'<div class="hint" id="s_preview"></div>'
     +'<div class="g2"><div class="field"><label>付款方式</label><select id="s_method">'
     +['銀行轉賬','FPS 轉數快','現金','PayMe','其他'].map(function(m){return '<option'+(s&&s.method===m?' selected':'')+'>'+m+'</option>';}).join('')+'</select></div>'
@@ -645,16 +658,23 @@ function openSettlement(id){
 function saveSettlement(id){
   var tid=document.getElementById('s_ten').value,t=tenancyById(tid);if(!t)return;
   var from=document.getElementById('s_from').value,to=document.getElementById('s_to').value;
-  var turn=num(document.getElementById('s_turn').value);
+  var slotRows=[{tenancyId:tid,slot:t.slot,owner:t.owner,turnover:num(document.getElementById('s_turn').value)}];
+  [['s_ten2','s_turn2'],['s_ten3','s_turn3']].forEach(function(pair){
+    var id2=document.getElementById(pair[0]).value;
+    if(id2){var t2=tenancyById(id2);if(t2)slotRows.push({tenancyId:id2,slot:t2.slot,owner:t2.owner,turnover:num(document.getElementById(pair[1]).value)});}
+  });
+  var turn=slotRows.reduce(function(x,r){return x+num(r.turnover);},0);
   if(!from||!to||from>to){alert('請填啱結算期（幾號至幾號）');return;}
   if(!(turn>0)){alert('請填營業額');return;}
   var old=id?state.settlements.filter(function(x){return x.id===id;})[0]:null;
-  var cand={tenancyId:tid,slot:t.slot,owner:t.owner,from:from,to:to};
-  var dup=findOverlap(state.settlements,cand,id||null);
+  var dup=[];
+  slotRows.forEach(function(r){dup=dup.concat(findOverlap(state.settlements,
+    {tenancyId:r.tenancyId,slot:r.slot,owner:r.owner,from:from,to:to},id||null));});
   if(dup.length&&!confirm('⚠ 結算期同舊記錄重疊：\n'+dup.map(function(d){return d.slot+' '+d.owner+' '+d.from+' 至 '+d.to+'（'+fmt(d.settle)+'）';}).join('\n')+'\n\n確定唔係重複結數，先好繼續。'))return;
   var feePct=old?num(old.feePct):num(state.settings.feePct);
   var c=settleCalc(turn,feePct);
-  var rec={id:old?old.id:uid('s'),tenancyId:tid,slot:t.slot,owner:t.owner,from:from,to:to,
+  var rec={id:old?old.id:uid('s'),tenancyId:tid,slots:slotRows,
+    slot:slotRows.map(function(r){return r.slot;}).join('+'),owner:t.owner,from:from,to:to,
     turnover:c.turnover,feePct:c.feePct,fee:c.fee,settle:c.settle,
     method:document.getElementById('s_method').value,status:document.getElementById('s_status').value,
     payDate:document.getElementById('s_paydate').value,notes:document.getElementById('s_notes').value.trim(),
@@ -880,8 +900,10 @@ function bankRows(t){
 function genSettleDoc(id){
   var s=state.settlements.filter(function(x){return x.id===id;})[0];if(!s)return;
   var t=tenancyById(s.tenancyId);
-  var rows=[['格主',s.owner],['格號',s.slot],['結算期',s.from+' 至 '+s.to],
-    ['營業額',fmt(s.turnover)],['公司手續費',num(s.feePct)+'%（−'+fmt(s.fee)+'）']]
+  var rows=[['格主',s.owner],['格號',s.slot],['結算期',s.from+' 至 '+s.to]]
+    .concat(s.slots&&s.slots.length>1?s.slots.map(function(r){return [r.slot+' 營業額',fmt(r.turnover)];}):[])
+    .concat([
+    ['營業額（總和）',fmt(s.turnover)],['公司手續費',num(s.feePct)+'%（−'+fmt(s.fee)+'）']])
     .concat(s.refund?[['退款','−'+fmt(s.refund)]]:[])
     .concat(s.already?[['已結算扣減','−'+fmt(s.already)]]:[])
     .concat(bankRows(t))
