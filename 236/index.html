@@ -561,27 +561,60 @@ function confirmAccountImport(){
   }).catch(function(e){alert('上載原檔失敗（'+e.message+'），未入數。');});
 }
 
+var settleTab='daily',apMonth='';
+function settleCard(s){
+  return '<div class="card '+(s.status==='已俾'?'ok':'part')+'"><div class="row">'
+    +'<div class="code">'+esc(s.slot)+'</div><div class="grow"><div class="nm">'+esc(s.owner)+'</div>'
+    +'<div class="meta">'+esc(s.from)+' 至 '+esc(s.to)+'　營業額 '+fmt(s.turnover)+'　手續費 '+num(s.feePct)+'% −'+fmt(s.fee)
+    +(s.already?'　已結算扣減 −'+fmt(s.already):'')+(s.refund?'　退款 −'+fmt(s.refund):'')+'</div>'
+    +(s.notes?'<div class="meta">'+esc(s.notes)+'</div>':'')+'</div>'
+    +'<div class="amt"><div class="v">'+fmt(s.settle)+'</div><span class="tag '+(s.status==='已俾'?'t-ok':'t-part')+'">'+esc(s.status||'未俾')+'</span></div></div>'
+    +'<div class="brow"><button class="btn sm p" onclick="genSettleDoc(\''+s.id+'\')">生成結算記錄</button>'
+    +(s.photos&&s.photos.length?'<button class="btn sm" onclick="viewPhotos(\'settle\',\''+s.id+'\')">📷 '+s.photos.length+'</button>':'')
+    +(s.source==='account-page'?'':'<button class="btn sm" onclick="openSettlement(\''+s.id+'\')">修改</button>')
+    +'<button class="btn sm r" onclick="delSettlement(\''+s.id+'\')">刪除</button></div></div>';
+}
 function viewSettle(){
-  var list=state.settlements.slice().sort(function(a,b){return a.from<b.from?1:-1;});
-  var unpaid=list.filter(function(s){return s.status!=='已俾';}).reduce(function(x,s){return x+num(s.settle);},0);
+  var daily=state.settlements.filter(function(s){return s.source!=='account-page';})
+    .slice().sort(function(a,b){return a.from<b.from?1:-1;});
+  var monthly=state.settlements.filter(function(s){return s.source==='account-page';});
+  var unpaid=state.settlements.filter(function(s){return s.status!=='已俾';})
+    .reduce(function(x,s){return x+num(s.settle);},0);
   var h='<div class="hero"><div class="k">結算管理（同租金分開，唔互扣）</div><div class="big">'+fmt(unpaid)+'</div>'
-    +'<div class="grid"><div class="stat"><div class="n">'+list.length+' 筆</div><div class="l">結算記錄</div></div>'
+    +'<div class="grid"><div class="stat"><div class="n">'+daily.length+' 筆日常</div><div class="l">'+monthly.length+' 筆月結</div></div>'
     +'<div class="stat"><div class="n">'+num(state.settings.feePct)+'%</div><div class="l">公司手續費</div></div></div></div>'
-    +'<button class="btn d" onclick="openSettlement()">＋ 新增結數（格主想結先入）</button>'
-    +'<button class="btn" onclick="openAccountImport()">📥 上載月結 Account Page</button>'
-    +accountPagesHTML()
-    +'<div class="sect"><b>結算記錄</b></div>';
-  h+=list.length?list.map(function(s){
-    return '<div class="card '+(s.status==='已俾'?'ok':'part')+'"><div class="row">'
-      +'<div class="code">'+esc(s.slot)+'</div><div class="grow"><div class="nm">'+esc(s.owner)+'</div>'
-      +'<div class="meta">'+esc(s.from)+' 至 '+esc(s.to)+'　營業額 '+fmt(s.turnover)+'　手續費 '+num(s.feePct)+'% −'+fmt(s.fee)+'</div>'
-      +(s.notes?'<div class="meta">'+esc(s.notes)+'</div>':'')+'</div>'
-      +'<div class="amt"><div class="v">'+fmt(s.settle)+'</div><span class="tag '+(s.status==='已俾'?'t-ok':'t-part')+'">'+esc(s.status||'未俾')+'</span></div></div>'
-      +'<div class="brow"><button class="btn sm p" onclick="genSettleDoc(\''+s.id+'\')">生成結算記錄</button>'
-      +(s.photos&&s.photos.length?'<button class="btn sm" onclick="viewPhotos(\'settle\',\''+s.id+'\')">📷 '+s.photos.length+'</button>':'')
-      +'<button class="btn sm" onclick="openSettlement(\''+s.id+'\')">修改</button>'
-      +'<button class="btn sm r" onclick="delSettlement(\''+s.id+'\')">刪除</button></div></div>';
-  }).join(''):'<div class="hint">未有結算記錄。格主想結數嗰陣，撳上面入幾號至幾號營業額。</div>';
+    +'<div class="brow"><button class="btn '+(settleTab==='daily'?'d':'')+'" onclick="settleTab=\'daily\';render()">日常結數</button>'
+    +'<button class="btn '+(settleTab==='monthly'?'d':'')+'" onclick="settleTab=\'monthly\';render()">每月月結</button></div>';
+  if(settleTab==='daily'){
+    h+='<button class="btn d" onclick="openSettlement()">＋ 新增結數（格主想結先入）</button>'
+      +'<div class="sect"><b>日常結數記錄</b><span>月中結咗嘅，月結嗰陣會對返</span></div>'
+      +(daily.length?daily.map(settleCard).join('')
+        :'<div class="hint">未有日常結數。格主想結數嗰陣，撳上面入幾號至幾號營業額。</div>');
+    return h;
+  }
+  var months=(state.accountPages||[]).map(function(a){return a.month;}).sort().reverse();
+  if(!apMonth||months.indexOf(apMonth)<0)apMonth=months[0]||'';
+  h+='<button class="btn d" onclick="openAccountImport()">📥 上載月結 Account Page</button>'
+    +accountPagesHTML();
+  if(apMonth){
+    var rows=monthly.filter(function(s){return s.month===apMonth;})
+      .slice().sort(function(a,b){return num(b.settle)-num(a.settle);});
+    var totT=rows.reduce(function(x,s){return x+num(s.turnover);},0);
+    var totS=rows.reduce(function(x,s){return x+num(s.settle);},0);
+    h+='<div class="field"><label>月結月份</label><select onchange="apMonth=this.value;render()">'
+      +months.map(function(m){return '<option'+(m===apMonth?' selected':'')+'>'+m+'</option>';}).join('')+'</select></div>'
+      +'<div class="sect"><b>'+esc(apMonth)+' 月結（'+rows.length+' 位格主）</b><span>營業額 '+fmt(totT)+'　月結淨額 '+fmt(totS)+'</span></div>'
+      +rows.map(function(s){
+        var mid=daily.filter(function(d){return d.owner.toLowerCase()===s.owner.toLowerCase()
+          &&String(d.from).slice(0,7)===apMonth&&d.status==='已俾';})
+          .reduce(function(x,d){return x+num(d.settle);},0);
+        var warn=(num(s.already)>0&&Math.abs(mid-num(s.already))>1)
+          ?'<div class="meta">⚠ 對數表已結算扣減 '+fmt(s.already)+'，系統日常結數記錄得 '+fmt(mid)+'，可能有月中結算未入系統</div>':'';
+        return settleCard(s).replace('</div><div class="brow">',warn+'</div><div class="brow">');
+      }).join('');
+  }else{
+    h+='<div class="hint">未有月結。月尾上載 Account Page，系統會讀對數表：全月營業額扣手續費，再減已結算扣減，剩低就係月結淨額。</div>';
+  }
   return h;
 }
 function settlePreview(){
