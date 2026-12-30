@@ -49,6 +49,7 @@ input,select,textarea{border:1.5px solid var(--line);border-radius:10px;padding:
 @media print{.nav,.top .mon{display:none}}
 .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.thumb{position:relative}.thumb img{width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid #ddd}.thumb button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:none;background:#c0392b;color:#fff;font-size:13px;line-height:1}.viewer img{width:100%;border-radius:10px;margin-bottom:10px}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
 <div id="app"></div>
@@ -472,6 +473,94 @@ function delPayment(id){
 }
 
 /* ----- ② 結算管理 ----- */
+
+/* ----- 月結 Account Page 匯入（對數表摘要＋原檔附件） ----- */
+var apPreview=null,apFile=null;
+function accountPagesHTML(){
+  var list=(state.accountPages||[]).slice().sort(function(a,b){return a.month<b.month?1:-1;});
+  if(!list.length)return '';
+  return '<div class="sect"><b>月結 Account Page</b></div>'+list.map(function(a){
+    return '<div class="card ok"><div class="row"><div class="grow"><div class="nm">'+esc(a.month)+' 月結</div>'
+      +'<div class="meta">'+esc(a.fileName)+'　營業額 '+fmt(a.totalTurnover)+'　結算淨額 '+fmt(a.totalSettle)+'</div></div>'
+      +'<button class="btn sm" onclick="openAccountFile(\''+a.path+'\')">開原檔</button></div></div>';
+  }).join('');
+}
+function openAccountFile(path){signedUrl(path).then(function(u){if(u)window.open(u,'_blank');else alert('開唔到原檔');});}
+function openAccountImport(){
+  apPreview=null;apFile=null;
+  var last=new Date();last.setMonth(last.getMonth()-1);
+  var m=last.toISOString().slice(0,7);
+  showSheet('<h3>上載月結 Account Page</h3>'
+    +'<div class="field"><label>月份</label><input id="ap_month" type="month" value="'+m+'"></div>'
+    +'<div class="field"><label>Account Page Excel（.xlsx）</label><input type="file" accept=".xlsx,.xls" onchange="parseAccountPage(this)"></div>'
+    +'<div class="hint">會讀「對數表」摘要，逐個格主生成結算記錄；原檔會做附件存雲端。入之前會俾你睇預覽確認。</div>'
+    +'<div id="ap_preview"></div>'
+    +'<div class="brow"><button class="btn" onclick="closeSheet()">取消</button></div>');
+}
+function parseAccountPage(input){
+  var f=input.files[0];if(!f)return;apFile=f;
+  var box=document.getElementById('ap_preview');box.innerHTML='<div class="hint">讀緊…</div>';
+  f.arrayBuffer().then(function(buf){
+    var wb=XLSX.read(buf,{type:'array'});
+    var name=wb.SheetNames.filter(function(n){return n.indexOf('對數')>=0;})[0]||wb.SheetNames[1]||wb.SheetNames[0];
+    var rows=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:null});
+    var hi=-1,col={};
+    rows.forEach(function(r,i){if(hi<0&&r.some(function(c){return String(c||'').indexOf('格主')>=0;})){
+      hi=i;r.forEach(function(c,j){var h=String(c||'');
+        if(h.indexOf('格主')>=0)col.owner=j;
+        else if(h.indexOf('總手續費')>=0)col.fee=j;
+        else if(h.indexOf('退款')>=0)col.refund=j;
+        else if(h.indexOf('已結算')>=0)col.already=j;
+        else if(h.indexOf('結算淨額')>=0)col.settle=j;
+        else if(h.indexOf('備註')>=0)col.notes=j;
+        else if(h.indexOf('總額')>=0&&col.turnover==null)col.turnover=j;});}});
+    if(hi<0||col.settle==null)throw new Error('搵唔到對數表');
+    apPreview=rows.slice(hi+1).filter(function(r){return r[col.owner]&&String(r[col.owner]).toUpperCase()!=='TOTAL';})
+      .map(function(r){return{owner:String(r[col.owner]).trim(),turnover:num(r[col.turnover]),fee:num(r[col.fee]),
+        refund:num(r[col.refund]),already:num(r[col.already]),settle:num(r[col.settle]),
+        notes:col.notes!=null&&r[col.notes]?String(r[col.notes]):''};})
+      .filter(function(x){return x.turnover||x.settle;});
+    var tot=apPreview.reduce(function(a,x){return a+x.settle;},0);
+    box.innerHTML='<div class="sect"><b>預覽：'+apPreview.length+' 位格主，結算淨額合共 '+fmt(tot)+'</b></div>'
+      +apPreview.map(function(x){return '<div class="meta">'+esc(x.owner)+'　營業額 '+fmt(x.turnover)+'　手續費 −'+fmt(x.fee)
+        +(x.already?'　已結算扣減 −'+fmt(x.already):'')+'　<b>結算淨額 '+fmt(x.settle)+'</b></div>';}).join('')
+      +'<button class="btn d" onclick="confirmAccountImport()">確認入數</button>';
+  }).catch(function(e){box.innerHTML='<div class="hint">讀唔到呢個檔（'+esc(e.message)+'），請確認係 Account Page Excel。</div>';});
+}
+function confirmAccountImport(){
+  if(!apPreview||!apFile)return;
+  var month=document.getElementById('ap_month').value;
+  if(!month){alert('請揀月份');return;}
+  var dup=(state.accountPages||[]).some(function(a){return a.month===month;});
+  if(dup&&!confirm(month+' 已經入過月結，再入會覆蓋嗰個月嘅月結記錄。繼續？'))return;
+  var path='account/'+month+'-'+Date.now()+'.xlsx';
+  fetch(SB_URL+'/storage/v1/object/midas236-photos/'+path,{method:'POST',
+    headers:{'apikey':SB_KEY,'Authorization':'Bearer '+auth.access_token,
+      'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},body:apFile})
+  .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);
+    state.settlements=state.settlements.filter(function(x){return !(x.source==='account-page'&&x.month===month);});
+    var y=month.slice(0,4),mo=month.slice(5,7);
+    var lastDay=new Date(Number(y),Number(mo),0).getDate();
+    apPreview.forEach(function(x){
+      var t=state.tenancies.filter(function(t){return t.owner.toLowerCase()===x.owner.toLowerCase();})[0];
+      state.settlements.push({id:uid('s'),source:'account-page',month:month,
+        tenancyId:t?t.id:'',slot:'月結',owner:x.owner,
+        from:month+'-01',to:month+'-'+String(lastDay).padStart(2,'0'),
+        turnover:x.turnover,feePct:x.turnover?Math.round(x.fee/x.turnover*1000)/10:0,fee:x.fee,
+        refund:x.refund,already:x.already,settle:x.settle,
+        method:'銀行轉賬',status:x.settle<=0.01?'已俾':'未俾',payDate:'',
+        notes:x.notes,createdAt:new Date().toISOString(),photos:[]});
+    });
+    state.accountPages=(state.accountPages||[]).filter(function(a){return a.month!==month;});
+    state.accountPages.push({month:month,fileName:apFile.name,path:path,
+      totalTurnover:apPreview.reduce(function(a,x){return a+x.turnover;},0),
+      totalSettle:apPreview.reduce(function(a,x){return a+x.settle;},0),
+      importedAt:new Date().toISOString()});
+    closeSheet();render();saveState();
+    alert(month+' 月結入好啦：'+apPreview.length+' 位格主');
+  }).catch(function(e){alert('上載原檔失敗（'+e.message+'），未入數。');});
+}
+
 function viewSettle(){
   var list=state.settlements.slice().sort(function(a,b){return a.from<b.from?1:-1;});
   var unpaid=list.filter(function(s){return s.status!=='已俾';}).reduce(function(x,s){return x+num(s.settle);},0);
@@ -479,6 +568,8 @@ function viewSettle(){
     +'<div class="grid"><div class="stat"><div class="n">'+list.length+' 筆</div><div class="l">結算記錄</div></div>'
     +'<div class="stat"><div class="n">'+num(state.settings.feePct)+'%</div><div class="l">公司手續費</div></div></div></div>'
     +'<button class="btn d" onclick="openSettlement()">＋ 新增結數（格主想結先入）</button>'
+    +'<button class="btn" onclick="openAccountImport()">📥 上載月結 Account Page</button>'
+    +accountPagesHTML()
     +'<div class="sect"><b>結算記錄</b></div>';
   h+=list.length?list.map(function(s){
     return '<div class="card '+(s.status==='已俾'?'ok':'part')+'"><div class="row">'
@@ -758,6 +849,8 @@ function genSettleDoc(id){
   var t=tenancyById(s.tenancyId);
   var rows=[['格主',s.owner],['格號',s.slot],['結算期',s.from+' 至 '+s.to],
     ['營業額',fmt(s.turnover)],['公司手續費',num(s.feePct)+'%（−'+fmt(s.fee)+'）']]
+    .concat(s.refund?[['退款','−'+fmt(s.refund)]]:[])
+    .concat(s.already?[['已結算扣減','−'+fmt(s.already)]]:[])
     .concat(bankRows(t))
     .concat([['付款方式',s.method||''],['付款日期',s.payDate||''],['狀態',s.status||'未俾'],['備註',s.notes||'']]);
   openDoc(docHTML('結算記錄',rows,'結算金額',s.settle,!(t&&t.bank&&t.acctNo)));
