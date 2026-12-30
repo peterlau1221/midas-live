@@ -505,7 +505,7 @@ function parseAccountPage(input){
     var name=wb.SheetNames.filter(function(n){return n.indexOf('對數')>=0;})[0]||wb.SheetNames[1]||wb.SheetNames[0];
     var rows=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:null});
     var hi=-1,col={};
-    rows.forEach(function(r,i){if(hi<0&&r.some(function(c){return String(c||'').indexOf('格主')>=0;})){
+    rows.forEach(function(r,i){if(hi<0&&r.some(function(c){return String(c||'').indexOf('結算淨額')>=0;})){
       hi=i;r.forEach(function(c,j){var h=String(c||'');
         if(h.indexOf('格主')>=0)col.owner=j;
         else if(h.indexOf('總手續費')>=0)col.fee=j;
