@@ -654,6 +654,14 @@ function collectAccountHosts(rows){
     if(ent&&ent.src==='admin')return; /* 管理員改過／清除咗，唔覆蓋 */
     if(!ent||ent.host!==host){map[em]={host:host,src:'host',at:new Date().toISOString()};changed=true;}
   });
+  /* 新主播自己打名認領後，管理員收集時自動加入預設名單，同步畀所有人
+     （主播寫唔到共用行，要經管理員開頁收集先發佈到） */
+  var roster=hostRoster(),rosterChanged=false;
+  Object.keys(map).forEach(function(em){
+    var h=map[em]&&map[em].host;
+    if(h&&!roster.some(function(x){return normName(x)===normName(h);})){roster.push(h);rosterChanged=true;}
+  });
+  if(rosterChanged){localStorage.setItem(SB_ROSTER_KEY,JSON.stringify(cleanRoster(roster)));changed=true;}
   if(changed){saveAccountHostsLocal(map);sbPushShopStock(true);}
   return changed;
 } /* 本人主播名，副主播睇同場登記用，只存本機 */ /* 管理員修正已結算場次主播 [{key,hosts,title,at,by}]，存共用行 data.sessionOverrides */ /* 管理員取消嘅登記 [{ownerEmail,ownerId,draftId,key,at,by}]，存共用行 data.cancelledDrafts，主播開頁時自動刪 */ /* 未結算已領出（預留）{at,items:[{name,unit,qty}]}，管理員發佈、所有人讀 */
