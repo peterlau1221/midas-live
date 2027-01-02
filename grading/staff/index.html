@@ -456,10 +456,12 @@ function saveSettings(){
   state.settings={psa:Number($('sPsa').value)||0,cgc:Number($('sCgc').value)||0,repair:Number($('sRepair').value)||0};
   save().then(function(){showMsg('價錢已更新');render();});
 }
-function addStaff(){var em=$('newStaff').value.trim().toLowerCase();if(!em)return;
-  fetch(SB_URL+'/rest/v1/midas_grade_staff',{method:'POST',headers:Object.assign(sbH(),{'Prefer':'resolution=merge-duplicates'}),
+function addStaff(){var em=$('newStaff').value.trim().toLowerCase();if(!em||em.indexOf('@')<0){showMsg('請入正確電郵');return;}
+  if(STAFF.some(function(s){return s.email===em;})){showMsg(em+' 已經喺員工名單');return;}
+  fetch(SB_URL+'/rest/v1/midas_grade_staff',{method:'POST',headers:sbH(),
     body:JSON.stringify({email:em,role:'staff'})})
-  .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);startApp();})
+  .then(function(r){if(r.status===409){showMsg(em+' 已經喺員工名單');startApp();return;}
+    if(!r.ok)throw new Error('HTTP '+r.status);showMsg('已加入 '+em);startApp();})
   .catch(function(e){showMsg('加入失敗：'+e.message);});}
 function removeStaff(em){askConfirm('取消 '+em+' 嘅員工權限？','確認取消',function(){
   fetch(SB_URL+'/rest/v1/midas_grade_staff?email=eq.'+encodeURIComponent(em),{method:'DELETE',headers:sbH()})
