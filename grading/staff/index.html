@@ -136,6 +136,10 @@ function allCards(){var out=[];state.orders.forEach(function(o){o.cards.forEach(
 function feeFor(svc){var s=state.settings;
   if(svc==='psa')return s.psa;if(svc==='cgc')return s.cgc;if(svc==='repair')return s.repair;
   if(svc==='repair-psa')return Number(s.repair)+Number(s.psa);if(svc==='repair-cgc')return Number(s.repair)+Number(s.cgc);return 0;}
+function isRepair(svc){return svc==='repair'||svc==='repair-psa'||svc==='repair-cgc';}
+function gradeFee(svc){if(svc==='psa'||svc==='repair-psa')return Number(state.settings.psa)||0;
+  if(svc==='cgc'||svc==='repair-cgc')return Number(state.settings.cgc)||0;return 0;}
+function totalFee(svc,repairFee){return (isRepair(svc)?(Number(repairFee)||0):0)+gradeFee(svc);}
 function orgOf(svc){return svc.indexOf('psa')>=0?'PSA':(svc.indexOf('cgc')>=0?'CGC':null);}
 function batchById(id){return state.batches.filter(function(b){return b.id===id;})[0];}
 function nextBatchCode(org){var mm=String(new Date().getMonth()+1).padStart(2,'0');
@@ -188,7 +192,8 @@ function addCardRow(){
   var d=document.createElement('div');d.className='card';d.id=id;d.style.background='#FFF8E1';
   d.innerHTML='<b>卡</b><label>卡名 *</label><input class="cName" placeholder="例如：Charizard ex SAR">'
   +'<label>服務</label><select class="cSvc" onchange="rowFee(this)">'+opts+'</select>'
-  +'<div class="g2"><div><label>收費 HK$</label><input class="cFee" type="number" inputmode="numeric" value="'+feeFor('repair')+'"></div>'
+  +'<div class="cRepairWrap"><label>修復價 HK$（自填，預設基本價）</label><input class="cRepairFee" type="number" inputmode="numeric" min="0" value="'+esc(state.settings.repair)+'" oninput="rowCalc(this)"></div>'
+  +'<div class="g2"><div><label>總收費 HK$（自動計）</label><input class="cFee" type="number" inputmode="numeric" readonly value="'+feeFor('repair')+'"></div>'
   +'<div><label>付款</label><select class="cPaid"><option value="1">已付 ✓</option><option value="0">未付</option></select></div></div>'
   +'<label>備註（可留空）</label><input class="cNote" placeholder="例如：客人要求加急">'
   +'<label>卡相</label><input class="cPhoto" type="file" accept="image/*">'
@@ -196,7 +201,10 @@ function addCardRow(){
   +'<button class="btn o sm" onclick="document.getElementById(\''+id+'\').remove()">刪走呢張</button>';
   $('cardRows').appendChild(d);
 }
-function rowFee(sel){sel.closest('.card').querySelector('.cFee').value=feeFor(sel.value);}
+function rowCalc(el){var card=el.closest('.card'),svc=card.querySelector('.cSvc').value;
+  card.querySelector('.cRepairWrap').style.display=isRepair(svc)?'':'none';
+  card.querySelector('.cFee').value=totalFee(svc,card.querySelector('.cRepairFee').value);}
+function rowFee(sel){rowCalc(sel);}
 function compress(file){return new Promise(function(res,rej){
   var img=new Image(),url=URL.createObjectURL(file);
   img.onload=function(){var sc=Math.min(1,1280/Math.max(img.width,img.height));
@@ -219,7 +227,8 @@ function submitOrder(){
     var r=rows[i],nm=r.querySelector('.cName').value.trim();
     if(!nm){showMsg('有張卡未入卡名');return;}
     var svc=r.querySelector('.cSvc').value;
-    var card={id:uid(),name:nm,service:svc,fee:Number(r.querySelector('.cFee').value)||0,
+    var rFee=isRepair(svc)?(Number(r.querySelector('.cRepairFee').value)||0):0;
+    var card={id:uid(),name:nm,service:svc,repairFee:rFee,fee:totalFee(svc,rFee),
       paid:r.querySelector('.cPaid').value==='1',status:'已收卡',batchId:null,batchCode:'',
       grade:'',cert:'',note:r.querySelector('.cNote').value.trim(),cardPhoto:'',receiptPhoto:''};
     order.cards.push(card);
@@ -271,7 +280,8 @@ function editOrderCard(o){
     +'<label>卡名 *</label><input id="eNm-'+c.id+'" value="'+esc(c.name)+'">'
     +'<label>服務</label><select id="eSvc-'+c.id+'" onchange="editSvcChange(\''+c.id+'\')">'
     +Object.keys(SVC).map(function(k){return '<option value="'+k+'"'+(k===c.service?' selected':'')+'>'+SVC[k]+'</option>';}).join('')+'</select>'
-    +'<div class="g2"><div><label>收費 HK$</label><input id="eFee-'+c.id+'" type="number" inputmode="numeric" min="0" value="'+esc(c.fee)+'"></div>'
+    +'<div id="eRepairWrap-'+c.id+'" style="display:'+(isRepair(c.service)?'':'none')+'"><label>修復價 HK$（自填，預設基本價）</label><input id="eRepairFee-'+c.id+'" type="number" inputmode="numeric" min="0" value="'+esc(c.repairFee!=null?c.repairFee:state.settings.repair)+'" oninput="editCalc(\''+c.id+'\')"></div>'
+    +'<div class="g2"><div><label>總收費 HK$（自動計）</label><input id="eFee-'+c.id+'" type="number" inputmode="numeric" min="0" readonly value="'+esc(c.fee)+'"></div>'
     +'<div><label>付款</label><select id="ePaid-'+c.id+'"><option value="1"'+(c.paid?' selected':'')+'>已付 ✓</option><option value="0"'+(!c.paid?' selected':'')+'>未付</option></select></div></div>'
     +'<label>狀態</label><select id="eSt-'+c.id+'">'+flow.map(function(x){return '<option value="'+x+'"'+(x===c.status?' selected':'')+'>'+x+'</option>';}).join('')+'</select>'
     +'<label>所屬批次</label><select id="eBatch-'+c.id+'"><option value="">未入批次（待寄出）</option>'
@@ -285,8 +295,12 @@ function editOrderCard(o){
   +'<button class="btn o sm" onclick="editId=null;render()">取消</button></div></div>';
   return h;
 }
+function editCalc(cid){var svc=$('eSvc-'+cid).value;
+  $('eRepairWrap-'+cid).style.display=isRepair(svc)?'':'none';
+  $('eFee-'+cid).value=totalFee(svc,$('eRepairFee-'+cid).value);}
 function editSvcChange(cid){
   var svc=$('eSvc-'+cid).value,flow=FLOW[svc]||FLOW.psa,sel=$('eSt-'+cid),cur=sel.value;
+  editCalc(cid);
   sel.innerHTML=flow.map(function(x){return '<option value="'+x+'">'+x+'</option>';}).join('');
   sel.value=flow.indexOf(cur)>=0?cur:flow[0];
 }
@@ -299,18 +313,20 @@ function saveEdit(oid){
     showMsg('已有另一張單用緊呢個電話＋查詢碼，請改查詢碼');return;}
   var updates=[];
   for(var i=0;i<o.cards.length;i++){var c=o.cards[i];
-    var nm=$('eNm-'+c.id).value.trim(),svc=$('eSvc-'+c.id).value,fee=Number($('eFee-'+c.id).value);
+    var nm=$('eNm-'+c.id).value.trim(),svc=$('eSvc-'+c.id).value;
+    var rFee=isRepair(svc)?Number($('eRepairFee-'+c.id).value):0,fee=totalFee(svc,rFee);
+    if(isRepair(svc)&&(isNaN(rFee)||rFee<0)){showMsg('修復價要係0或以上');return;}
     if(!nm){showMsg('卡名唔可以留空');return;}
     if(isNaN(fee)||fee<0){showMsg('收費要係0或以上');return;}
     var bid=$('eBatch-'+c.id).value,b=bid?batchById(bid):null;
     if(b&&orgOf(svc)!==b.org){showMsg('「'+nm+'」服務機構同批次 '+b.code+' 唔啱，請改批次或者服務');return;}
-    updates.push({c:c,name:nm,service:svc,fee:fee,paid:$('ePaid-'+c.id).value==='1',
+    updates.push({c:c,name:nm,service:svc,repairFee:rFee,fee:fee,paid:$('ePaid-'+c.id).value==='1',
       status:$('eSt-'+c.id).value,batchId:bid||null,batchCode:b?b.code:'',
       grade:$('eGrade-'+c.id).value.trim(),cert:$('eCert-'+c.id).value.trim(),note:$('eNote-'+c.id).value.trim()});
   }
   askConfirm('儲存更正？\n電話：'+phone+'\n查詢碼：'+code+'\n共 '+o.cards.length+' 張卡\n\n客人查詢會即時見到新資料。','確認儲存',function(){
   o.phone=phone;o.name=$('eName').value.trim();o.code=code;o.createdAt=$('eDate').value||o.createdAt;
-  updates.forEach(function(u){u.c.name=u.name;u.c.service=u.service;u.c.fee=u.fee;u.c.paid=u.paid;
+  updates.forEach(function(u){u.c.name=u.name;u.c.service=u.service;u.c.repairFee=u.repairFee;u.c.fee=u.fee;u.c.paid=u.paid;
     u.c.status=u.status;u.c.batchId=u.batchId;u.c.batchCode=u.batchCode;u.c.grade=u.grade;u.c.cert=u.cert;u.c.note=u.note;});
   save().then(function(){editId=null;showMsg('✅ 已儲存更正');render();}).catch(function(){startApp();});
   });
@@ -320,7 +336,7 @@ function cardRow(o,c){
   var opts=flow.map(function(s){return '<option '+(s===c.status?'selected ':'')+'value="'+s+'">'+s+'</option>';}).join('');
   return '<div style="border-top:2px dashed #BCAAA4;padding:9px 0">'
   +'<b>'+esc(c.name)+'</b>　<span class="gold">'+esc(SVC[c.service])+'</span>　<span class="st">'+esc(c.status)+'</span><br>'
-  +'HK$'+esc(c.fee)+' <span class="tag '+(c.paid?'paid':'unpaid')+'">'+(c.paid?'已付 ✓':'未付')+'</span>'
+  +'HK$'+esc(c.fee)+(isRepair(c.service)&&c.repairFee!=null?'（修復 HK$'+esc(c.repairFee)+(gradeFee(c.service)?'＋鑒定 HK$'+gradeFee(c.service):'')+'）':'')+' <span class="tag '+(c.paid?'paid':'unpaid')+'">'+(c.paid?'已付 ✓':'未付')+'</span>'
   +(c.batchCode?'　批次 <b>'+esc(c.batchCode)+'</b>':'')
   +(c.note?'<br>備註：'+esc(c.note):'')
   +(c.grade?'<br>評分：<span class="gold" style="font-size:18px">'+esc(c.grade)+'</span>'+(c.cert?'　證書：'+esc(c.cert):''):'')
