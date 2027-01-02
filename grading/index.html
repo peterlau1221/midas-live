@@ -56,6 +56,7 @@ function lookup(){
           +(c.batchCode?'<br>批次：<b>'+esc(c.batchCode)+'</b>':'')
           +(c.grade?'<br>評分：<span class="gold" style="font-size:20px">'+esc(c.grade)+'</span>'+(c.cert?'　證書編號：'+esc(c.cert):''):'')
           +'<br>收費：HK$'+esc(c.fee)+'（'+(c.paid?'已付 ✓':'未付')+'）'
+          +(c.note?'<br>備註：'+esc(c.note):'')
           +'<div class="flow">'+flow.map(function(s,i){return '<span class="'+(i<=idx?'on':'')+'">'+s+(i<idx?' ✓':'')+'</span>';}).join(' → ')+'</div></div>';
       });
     });
