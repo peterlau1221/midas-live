@@ -29,6 +29,10 @@ h2{color:#FFD54F;text-shadow:1.5px 1.5px 0 #111;font-size:17px;margin:16px 2px 4
 .chk input{width:24px;height:24px;margin:0;flex:none}
 .warn{background:#FFECB3;border:2.5px solid #111;border-radius:12px;padding:13px;font-weight:700;line-height:1.7;margin:10px 0}
 img.ph{max-width:100%;border:2px solid #111;border-radius:10px;margin:6px 0}
+.dlgwrap{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99;display:flex;align-items:center;justify-content:center;padding:18px}
+.dlg{background:#FFF3E0;border:2.5px solid #111;border-radius:16px;box-shadow:0 5px 0 #111;max-width:400px;width:100%;padding:18px;line-height:1.75;font-size:16px;white-space:pre-line}
+.dlg .row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.dlg .row.one{grid-template-columns:1fr}
 </style></head><body><div class="wrap" id="app"><p style="text-align:center;color:#FFF8E1;font-weight:700;padding:40px">載入中…</p></div>
 <script>
 var SB_URL='https://vugetcgmzdvzpghkqntl.supabase.co';
@@ -41,6 +45,20 @@ var FLOW={'repair':['已收卡','修復中','修復完成','已取卡'],
 'repair-psa':['已收卡','修復中','修復完成','已寄出','鑒定中','已出分','已回鋪','已取卡'],
 'repair-cgc':['已收卡','修復中','修復完成','已寄出','鑒定中','已出分','已回鋪','已取卡']};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+
+var _dlgCb=null;
+function closeDlg(){var d=$('dlgwrap');if(d)d.remove();_dlgCb=null;}
+function showDlg(text,okLabel,cancelLabel,cb){
+  closeDlg();_dlgCb=cb||null;
+  var d=document.createElement('div');d.className='dlgwrap';d.id='dlgwrap';
+  d.innerHTML='<div class="dlg"><div>'+esc(text)+'</div><div class="row'+(cancelLabel?'':' one')+'">'
+    +(cancelLabel?'<button class="btn o" onclick="closeDlg()">'+esc(cancelLabel)+'</button>':'')
+    +'<button class="btn" onclick="dlgOk()">'+esc(okLabel)+'</button></div></div>';
+  document.body.appendChild(d);
+}
+function dlgOk(){var cb=_dlgCb;closeDlg();if(cb)cb();}
+function showMsg(text){showDlg(text,'好',null,null);}
+function askConfirm(text,okLabel,cb){showDlg(text,okLabel,'取消',cb);}
 function $(id){return document.getElementById(id);}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
 function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
@@ -86,7 +104,7 @@ function cloudPut(){return fetch(SB_URL+'/rest/v1/midas_grade_data',{method:'POS
   headers:Object.assign(sbH(),{'Prefer':'resolution=merge-duplicates'}),
   body:JSON.stringify({id:'main',data:state,updated_at:new Date().toISOString()})})
   .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);});}
-function save(){return cloudPut().catch(function(e){alert('儲存失敗：'+e.message+'\n請check網絡再試，唔好閂頁。');throw e;});}
+function save(){return cloudPut().catch(function(e){showMsg('儲存失敗：'+e.message+'\n請check網絡再試，唔好閂頁。');throw e;});}
 function defaultState(){return{settings:{psa:320,cgc:160,repair:300},orders:[],batches:[]};}
 function startApp(){
   if(!auth){renderLogin();return;}
@@ -192,14 +210,14 @@ function uploadPhoto(file,path){return compress(file).then(function(blob){
   .then(function(r){if(!r.ok)throw new Error('相片上載失敗 HTTP '+r.status);return path;});});}
 function submitOrder(){
   var phone=$('nPhone').value.replace(/\D/g,''),name=$('nName').value.trim();
-  if(phone.length<8){alert('請入客人電話（最少8位）');return;}
+  if(phone.length<8){showMsg('請入客人電話（最少8位）');return;}
   var rows=[].slice.call(document.querySelectorAll('#cardRows > .card'));
-  if(!rows.length){alert('最少加一張卡');return;}
+  if(!rows.length){showMsg('最少加一張卡');return;}
   var order={id:uid(),phone:phone,name:name,code:genCode(),createdAt:today(),cards:[]};
   var jobs=[];
   for(var i=0;i<rows.length;i++){
     var r=rows[i],nm=r.querySelector('.cName').value.trim();
-    if(!nm){alert('有張卡未入卡名');return;}
+    if(!nm){showMsg('有張卡未入卡名');return;}
     var svc=r.querySelector('.cSvc').value;
     var card={id:uid(),name:nm,service:svc,fee:Number(r.querySelector('.cFee').value)||0,
       paid:r.querySelector('.cPaid').value==='1',status:'已收卡',batchId:null,batchCode:'',
@@ -275,26 +293,27 @@ function editSvcChange(cid){
 function saveEdit(oid){
   var o=state.orders.filter(function(x){return x.id===oid;})[0];if(!o)return;
   var phone=$('ePhone').value.replace(/\D/g,''),code=$('eCode').value.trim().toUpperCase();
-  if(phone.length<8){alert('客人電話最少8位');return;}
-  if(!code){alert('查詢碼唔可以留空');return;}
+  if(phone.length<8){showMsg('客人電話最少8位');return;}
+  if(!code){showMsg('查詢碼唔可以留空');return;}
   if(state.orders.some(function(x){return x.id!==oid&&x.phone===phone&&String(x.code).toUpperCase()===code;})){
-    alert('已有另一張單用緊呢個電話＋查詢碼，請改查詢碼');return;}
+    showMsg('已有另一張單用緊呢個電話＋查詢碼，請改查詢碼');return;}
   var updates=[];
   for(var i=0;i<o.cards.length;i++){var c=o.cards[i];
     var nm=$('eNm-'+c.id).value.trim(),svc=$('eSvc-'+c.id).value,fee=Number($('eFee-'+c.id).value);
-    if(!nm){alert('卡名唔可以留空');return;}
-    if(isNaN(fee)||fee<0){alert('收費要係0或以上');return;}
+    if(!nm){showMsg('卡名唔可以留空');return;}
+    if(isNaN(fee)||fee<0){showMsg('收費要係0或以上');return;}
     var bid=$('eBatch-'+c.id).value,b=bid?batchById(bid):null;
-    if(b&&orgOf(svc)!==b.org){alert('「'+nm+'」服務機構同批次 '+b.code+' 唔啱，請改批次或者服務');return;}
+    if(b&&orgOf(svc)!==b.org){showMsg('「'+nm+'」服務機構同批次 '+b.code+' 唔啱，請改批次或者服務');return;}
     updates.push({c:c,name:nm,service:svc,fee:fee,paid:$('ePaid-'+c.id).value==='1',
       status:$('eSt-'+c.id).value,batchId:bid||null,batchCode:b?b.code:'',
       grade:$('eGrade-'+c.id).value.trim(),cert:$('eCert-'+c.id).value.trim(),note:$('eNote-'+c.id).value.trim()});
   }
-  if(!confirm('儲存更正？\n電話：'+phone+'\n查詢碼：'+code+'\n共 '+o.cards.length+' 張卡\n\n客人查詢會即時見到新資料。'))return;
+  askConfirm('儲存更正？\n電話：'+phone+'\n查詢碼：'+code+'\n共 '+o.cards.length+' 張卡\n\n客人查詢會即時見到新資料。','確認儲存',function(){
   o.phone=phone;o.name=$('eName').value.trim();o.code=code;o.createdAt=$('eDate').value||o.createdAt;
   updates.forEach(function(u){u.c.name=u.name;u.c.service=u.service;u.c.fee=u.fee;u.c.paid=u.paid;
     u.c.status=u.status;u.c.batchId=u.batchId;u.c.batchCode=u.batchCode;u.c.grade=u.grade;u.c.cert=u.cert;u.c.note=u.note;});
-  save().then(function(){editId=null;alert('✅ 已儲存更正');render();}).catch(function(){startApp();});
+  save().then(function(){editId=null;showMsg('✅ 已儲存更正');render();}).catch(function(){startApp();});
+  });
 }
 function cardRow(o,c){
   var flow=FLOW[c.service]||FLOW.psa;
@@ -326,7 +345,7 @@ function viewPhoto(path,btn){
   fetch(SB_URL+'/storage/v1/object/sign/midas-grade-photos/'+path,{method:'POST',headers:sbH(),body:JSON.stringify({expiresIn:3600})})
   .then(function(r){return r.json();}).then(function(d){
     if(d.signedURL){var img=document.createElement('img');img.className='ph';img.src=SB_URL+'/storage/v1'+d.signedURL;btn.parentNode.appendChild(img);}
-    else alert('開唔到相');}).catch(function(){alert('開唔到相');});
+    else showMsg('開唔到相');}).catch(function(){showMsg('開唔到相');});
 }
 function vBatch(){
   var wait=allCards().filter(function(x){return orgOf(x.c.service)&&!x.c.batchId&&['已收卡','修復完成'].indexOf(x.c.status)>=0;});
@@ -358,16 +377,16 @@ function vBatch(){
 }
 function createBatch(){
   var picks=[].slice.call(document.querySelectorAll('.batchPick:checked'));
-  if(!picks.length){alert('請揀最少一張卡');return;}
+  if(!picks.length){showMsg('請揀最少一張卡');return;}
   var orgs={};picks.forEach(function(p){orgs[p.dataset.org]=1;});
-  if(Object.keys(orgs).length>1){alert('一批只可以一個機構，PSA 同 CGC 要分開兩批');return;}
+  if(Object.keys(orgs).length>1){showMsg('一批只可以一個機構，PSA 同 CGC 要分開兩批');return;}
   var org=Object.keys(orgs)[0];
   var b={id:uid(),code:nextBatchCode(org),org:org,date:$('bDate').value||today(),
     courier:$('bCourier').value.trim(),submission:$('bSub').value.trim(),status:'已寄出'};
   picks.forEach(function(p){var parts=p.value.split('|');var c=findCard(parts[0],parts[1]);
     if(c){c.batchId=b.id;c.batchCode=b.code;c.status='已寄出';}});
   state.batches.push(b);
-  save().then(function(){alert('開批成功：'+b.code);render();});
+  save().then(function(){showMsg('開批成功：'+b.code);render();});
 }
 function batchStatus(bid,v){var b=batchById(bid);if(!b)return;b.status=v;
   allCards().forEach(function(x){if(x.c.batchId===bid&&['已出分','已取卡'].indexOf(x.c.status)<0)x.c.status=v;});
@@ -378,24 +397,26 @@ function deletePhoto(path){if(!path)return Promise.resolve();
 function deleteOrder(oid){
   var o=state.orders.filter(function(x){return x.id===oid;})[0];if(!o)return;
   var names=o.cards.map(function(c){return c.name;}).join('、');
-  if(!confirm('刪除訂單？\n電話：'+o.phone+'\n查詢碼：'+o.code+'\n卡：'+names+'\n\n刪咗冇得返轉頭，客人亦查唔到。'))return;
-  if(!confirm('再確認一次：真係刪除 '+o.phone+' 呢張單（'+o.cards.length+'張卡）？'))return;
+  askConfirm('刪除訂單？\n電話：'+o.phone+'\n查詢碼：'+o.code+'\n卡：'+names+'\n\n刪咗冇得返轉頭，客人亦查唔到。','刪除',function(){
+  askConfirm('再確認一次：真係刪除 '+o.phone+' 呢張單（'+o.cards.length+'張卡）？','確認刪除',function(){
   var photos=[];o.cards.forEach(function(c){if(c.cardPhoto)photos.push(c.cardPhoto);if(c.receiptPhoto)photos.push(c.receiptPhoto);});
   state.orders=state.orders.filter(function(x){return x.id!==oid;});
   save().then(function(){return Promise.all(photos.map(deletePhoto));})
-  .then(function(){alert('已刪除訂單 '+o.code);render();})
+  .then(function(){showMsg('已刪除訂單 '+o.code);render();})
   .catch(function(){startApp();});
+  });});
 }
 function deleteBatch(bid){
   var b=batchById(bid);if(!b)return;
   var cards=allCards().filter(function(x){return x.c.batchId===bid;});
-  if(!confirm('刪除批次 '+b.code+'（'+cards.length+'張卡）？\n\n批次記錄會冇咗，入面啲卡會變返「待寄出」（狀態去返已收卡，已出分／已取卡嘅卡保留狀態），訂單本身唔會刪。'))return;
-  if(!confirm('再確認一次：真係刪除批次 '+b.code+'？'))return;
+  askConfirm('刪除批次 '+b.code+'（'+cards.length+'張卡）？\n\n批次記錄會冇咗，入面啲卡會變返「待寄出」（狀態去返已收卡，已出分／已取卡嘅卡保留狀態），訂單本身唔會刪。','刪除',function(){
+  askConfirm('再確認一次：真係刪除批次 '+b.code+'？','確認刪除',function(){
   cards.forEach(function(x){x.c.batchId=null;x.c.batchCode='';
     if(['已出分','已取卡'].indexOf(x.c.status)<0)x.c.status='已收卡';});
   state.batches=state.batches.filter(function(x){return x.id!==bid;});
-  save().then(function(){alert('已刪除批次 '+b.code);render();})
+  save().then(function(){showMsg('已刪除批次 '+b.code);render();})
   .catch(function(){startApp();});
+  });});
 }
 function vSet(){
   var s=state.settings;
@@ -417,16 +438,16 @@ function vSet(){
 }
 function saveSettings(){
   state.settings={psa:Number($('sPsa').value)||0,cgc:Number($('sCgc').value)||0,repair:Number($('sRepair').value)||0};
-  save().then(function(){alert('價錢已更新');render();});
+  save().then(function(){showMsg('價錢已更新');render();});
 }
 function addStaff(){var em=$('newStaff').value.trim().toLowerCase();if(!em)return;
   fetch(SB_URL+'/rest/v1/midas_grade_staff',{method:'POST',headers:Object.assign(sbH(),{'Prefer':'resolution=merge-duplicates'}),
     body:JSON.stringify({email:em,role:'staff'})})
   .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);startApp();})
-  .catch(function(e){alert('加入失敗：'+e.message);});}
-function removeStaff(em){if(!confirm('取消 '+em+' 嘅員工權限？'))return;
+  .catch(function(e){showMsg('加入失敗：'+e.message);});}
+function removeStaff(em){askConfirm('取消 '+em+' 嘅員工權限？','確認取消',function(){
   fetch(SB_URL+'/rest/v1/midas_grade_staff?email=eq.'+encodeURIComponent(em),{method:'DELETE',headers:sbH()})
   .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);startApp();})
-  .catch(function(e){alert('取消失敗：'+e.message);});}
+  .catch(function(e){showMsg('取消失敗：'+e.message);});});}
 ensureAuth().then(function(a){auth=a;if(auth)startApp();else renderLogin();});
 </script></body></html>
