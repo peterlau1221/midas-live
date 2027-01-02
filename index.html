@@ -170,6 +170,7 @@ tr.hostrow td:first-child{border-left:5px solid #999}
   <button data-t="rec">④ 記錄匯總</button>
   <button data-t="stock" id="tabStock" style="display:none">⑤ 庫存</button>
   <button data-t="wage" id="tabWage" style="display:none">⑥ 工資結算</button>
+  <button data-t="buy">⑦ 同事買貨</button>
   <button data-t="set">⚙ 設定</button>
 </nav>
 
@@ -436,6 +437,9 @@ tr.hostrow td:first-child{border-left:5px solid #999}
     </div>
   </section>
 
+  <!-- ⑦ 同事買貨 -->
+  <section id="p-buy" hidden><div id="buyBody"></div></section>
+
   <!-- ⑤ 庫存 -->
   <section id="p-stock" hidden></section>
 
@@ -488,7 +492,7 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){aler
 /* ===== 雲端同步 + 登入（Supabase）===== */
 var SB_URL='https://vugetcgmzdvzpghkqntl.supabase.co';
 var SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ1Z2V0Y2dtemR2enBnaGtxbnRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzQ5MjAsImV4cCI6MjExMjgxMDkyMH0.TEa5wr0QNxFGEyw6lUPmwZ9YJe12Xc39Mr3LhwnXOmk';
-var SB_KEYS=['midas_live_drafts','midas_live_sessions','midas_live_goods','midas_live_stock','midas_live_hosts','midas_live_carry_claims','midas_live_my_host','midas_live_imported_handoffs'];
+var SB_KEYS=['midas_live_drafts','midas_live_sessions','midas_live_goods','midas_live_stock','midas_live_hosts','midas_live_carry_claims','midas_live_my_host','midas_live_imported_handoffs','midas_live_staff_purchases'];
 /* 鋪頭庫存唔跟個人行同步，改用共用行 id='shopstock'，三個管理員共用一份 */
 var SB_SHOP_KEY='midas_live_shopstock';
 var SB_SHOP_TS_KEY='midas_live_shopstock_ts';
@@ -514,6 +518,9 @@ var SB_MY_HOST_KEY='midas_live_my_host'; /* 本戶口主播名，跟自己行同
 var SB_HANDOFF_KEY='midas_live_handoffs'; /* 管理員代主播登記交接 [{draftId,forHost,fromEmail,draft,updatedAt}]，存共用行 data.handoffs，管理員發佈、所有人讀；指定主播 login 後匯入自己戶口繼續填 */
 var SB_IMPORTED_KEY='midas_live_imported_handoffs'; /* 本戶口已匯入嘅交接 draft id，跟自己行同步，刪咗/結算咗都唔會再匯入 */
 var SB_CLAIMED_KEY='midas_live_claimed_drafts'; /* 管理員本機：其他戶口已有嘅 draft id（匯入/結算咗），原稿唔再發佈/計數，只存本機 */
+var SB_BUY_KEY='midas_live_staff_purchases'; /* 本戶口同事買貨記錄，跟自己行同步 */
+var SB_BUY_ADMIN_KEY='midas_live_admin_purchases'; /* 管理員收集所有同事買貨，只存本機，永不推送 */
+var SB_BUY_STATUS_KEY='midas_live_purchase_status'; /* 管理員確認狀態 {id:{status,by,at}}，存共用行 */
 var SB_ROSTER_KEY='midas_live_host_roster'; /* 預設主播名單，存共用行 data.hostRoster，管理員編輯、所有人讀 */
 var DEFAULT_HOST_ROSTER=['Eliza','Vanness','Ling','達','Peter','Hardy','HIN','Heidi'];
 function cleanRoster(list){
@@ -763,7 +770,9 @@ function sbWipeLocal(){
   localStorage.removeItem('midas_live_cloud_ts');
   localStorage.removeItem(SB_OTHER_KEY);
   localStorage.removeItem(SB_ADMIN_DRAFTS_KEY);
+      localStorage.removeItem(SB_BUY_ADMIN_KEY);
   localStorage.removeItem(SB_CATALOG_KEY);
+  localStorage.removeItem(SB_BUY_ADMIN_KEY);localStorage.removeItem(SB_BUY_STATUS_KEY);
   localStorage.removeItem(SB_HOLD_KEY);
   localStorage.removeItem(SB_RESERVED_KEY);
   localStorage.removeItem(SB_CANCELLED_KEY);
@@ -913,6 +922,7 @@ function sbPullShopStock(){
     if(Array.isArray(cloud.cancelledDrafts))localStorage.setItem(SB_CANCELLED_KEY,JSON.stringify(cloud.cancelledDrafts));
     if(Array.isArray(cloud.sessionOverrides))localStorage.setItem(SB_OVERRIDES_KEY,JSON.stringify(cloud.sessionOverrides));
     if(Array.isArray(cloud.wagePayments))localStorage.setItem(SB_WAGE_KEY,JSON.stringify(cloud.wagePayments));
+    if(cloud.purchaseStatus&&typeof cloud.purchaseStatus==='object')localStorage.setItem(SB_BUY_STATUS_KEY,JSON.stringify(cloud.purchaseStatus));
     if(Array.isArray(cloud.draftSnapshot))localStorage.setItem(SB_DRAFT_SNAP_KEY,JSON.stringify(cloud.draftSnapshot));
     if(Array.isArray(cloud.handoffs))localStorage.setItem(SB_HANDOFF_KEY,JSON.stringify(cloud.handoffs));
     if(Array.isArray(cloud.tiers)&&cloud.tiers.length){localStorage.setItem('midas_live_tiers',JSON.stringify(cloud.tiers));if(typeof TIERS!=='undefined')TIERS=cloud.tiers;}
@@ -987,6 +997,7 @@ function sbPull(){
       });
       localStorage.setItem(SB_CLAIMED_KEY,JSON.stringify(Object.keys(claimed)));
       collectAccountHosts(others);
+      collectPurchases(others);
     }else{
       localStorage.removeItem(SB_ADMIN_DRAFTS_KEY);
     }
@@ -1080,7 +1091,7 @@ function sbPushShopStock(changed){
       localStorage.setItem(SB_DRAFT_SNAP_KEY,JSON.stringify(snap));
       var handoffs=computeHandoffs();
       localStorage.setItem(SB_HANDOFF_KEY,JSON.stringify(handoffs));
-      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[],holdings:holds,reserved:rsv,reservedAt:rsvAt,cancelledDrafts:cancelledDrafts(),sessionOverrides:sessionOverrides(),wagePayments:wagePayments(),draftSnapshot:snap,handoffs:handoffs,hostRoster:hostRoster(),accountHosts:accountHostsForPush(),tiers:(function(){try{return JSON.parse(localStorage.getItem('midas_live_tiers')||'null')||[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}]}catch(e){return[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}]}})(),carryProcessed:Array.isArray(meta.carryProcessed)?meta.carryProcessed:[],compMerged:Array.isArray(meta.compMerged)?meta.compMerged:[],compMergeLog:Array.isArray(meta.compMergeLog)?meta.compMergeLog:[]};
+      var data={savedAt:new Date().toISOString(),items:items,baselineAt:meta.baselineAt||'',applied:Array.isArray(meta.applied)?meta.applied:[],lastAt:meta.lastAt||'',lastInfo:meta.lastInfo||'',inventoryDate:meta.inventoryDate||'',adjustments:Array.isArray(adjs)?adjs:[],holdings:holds,reserved:rsv,reservedAt:rsvAt,cancelledDrafts:cancelledDrafts(),sessionOverrides:sessionOverrides(),wagePayments:wagePayments(),purchaseStatus:purchaseStatus(),draftSnapshot:snap,handoffs:handoffs,hostRoster:hostRoster(),accountHosts:accountHostsForPush(),tiers:(function(){try{return JSON.parse(localStorage.getItem('midas_live_tiers')||'null')||[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}]}catch(e){return[{min:0,pct:30},{min:6000,pct:40},{min:10000,pct:50}]}})(),carryProcessed:Array.isArray(meta.carryProcessed)?meta.carryProcessed:[],compMerged:Array.isArray(meta.compMerged)?meta.compMerged:[],compMergeLog:Array.isArray(meta.compMergeLog)?meta.compMergeLog:[]};
       var seq=++sbShopSeq;
       fetch(SB_URL+'/rest/v1/midas_data',{method:'POST',
         headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_AUTH.access_token,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
@@ -1325,14 +1336,14 @@ function calc(){
 /* ============ 分頁 ============ */
 function show(t){
   if((t==='stock'||t==='wage')&&!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))t='open';
-  ['open','sale','sum','rec','stock','wage','set'].forEach(function(k){
+  ['open','sale','sum','rec','stock','wage','buy','set'].forEach(function(k){
     var sec=$('#p-'+k); if(sec) sec.hidden=(k!==t);
   });
   Array.prototype.forEach.call(document.querySelectorAll('#tabs button'),function(b){
     b.classList.toggle('on',b.getAttribute('data-t')===t);
   });
   var bar=$('#bar'), main=$('#barMain');
-  if(t==='rec'||t==='set'||t==='stock'||t==='wage'){bar.style.display='none';}else{
+  if(t==='rec'||t==='set'||t==='stock'||t==='wage'||t==='buy'){bar.style.display='none';}else{
     bar.style.display='flex';
     if(t==='open'){main.textContent='去播後登記 ›';main.onclick=function(){show('sale');};}
     else if(t==='sale'){main.textContent='去結算 ›';main.onclick=function(){show('sum');};}
@@ -1341,6 +1352,7 @@ function show(t){
   if(t==='rec')renderRec();
   if(t==='stock')renderStk();
   if(t==='wage')renderWage();
+  if(t==='buy')renderBuy();
   if(t==='set')renderSet();
   window.scrollTo(0,0);
 }
@@ -1924,7 +1936,7 @@ function reservedQty(name,shop){
    自己啱啱加咗未發佈嗰份就用自己已領做下限，兩邊都唔會低估。 */
 function shopAvailability(name){
   var shop=shopStockFor(name);if(!shop)return null;
-  var reserved=reservedQty(name,shop),own=ownTakenQty(name,shop);
+  var reserved=reservedQty(name,shop),own=ownTakenQty(name,shop)+(typeof ownBuyQty==='function'?ownBuyQty(name,shop):0);
   var taken=Math.max(reserved,own);
   return {shop:shop,shopQty:num(shop.qty),unit:shop.unit||'件',
     reserved:reserved,own:own,taken:taken,
@@ -3801,6 +3813,236 @@ function renderAdminDrafts(){
   });
   $('#adminDraftTbl').innerHTML=h;
 }
+
+/* ===== ⑦ 同事買貨（成本價；管理員確認先扣庫存）=====
+   同事自己入：揀公司庫存貨品（成本價）→ 生成買貨單 → 上傳付款證明。
+   記錄存自己行，管理員收集後喺⑦確認，確認嗰刻先扣公司庫存（只扣一次）。 */
+var BUY_CART=[];
+function myPurchases(){var a=lsGet(SB_BUY_KEY,[]);return Array.isArray(a)?a:[];}
+function saveMyPurchases(a){lsSet(SB_BUY_KEY,a);}
+function purchaseStatus(){try{var o=JSON.parse(localStorage.getItem(SB_BUY_STATUS_KEY)||'{}');return (o&&typeof o==='object')?o:{};}catch(e){return {};}}
+function buyStatusOf(rec){var st=purchaseStatus()[rec.id];return st&&st.status?st.status:(rec.cancelled?'cancelled':'pending');}
+function collectPurchases(rows){
+  var out=[],seen={};
+  function add(list,email){(Array.isArray(list)?list:[]).forEach(function(r){
+    if(!r||!r.id||seen[r.id])return;seen[r.id]=1;
+    var c={};Object.keys(r).forEach(function(k){c[k]=r[k];});c.email=email||r.email||'';out.push(c);});}
+  add(myPurchases(),myAccountEmail());
+  (rows||[]).forEach(function(r){var d=(r&&r.data)||{};add(d[SB_BUY_KEY],d.email||d.ownerEmail||'');});
+  out.sort(function(a,b){return String(b.createdAt||'').localeCompare(String(a.createdAt||''));});
+  localStorage.setItem(SB_BUY_ADMIN_KEY,JSON.stringify(out));
+  return out;
+}
+function allPurchases(){
+  if(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)){
+    try{var a=JSON.parse(localStorage.getItem(SB_BUY_ADMIN_KEY)||'null');if(Array.isArray(a))return a;}catch(e){}
+  }
+  return myPurchases().slice().sort(function(a,b){return String(b.createdAt||'').localeCompare(String(a.createdAt||''));});
+}
+function ownBuyQty(name,shop){
+  var total=0;
+  myPurchases().forEach(function(r){
+    if(buyStatusOf(r)==='cancelled'||buyStatusOf(r)==='confirmed')return;
+    (r.items||[]).forEach(function(g){
+      if(String(g.name||'').trim()!==String(name).trim())return;
+      var q=qtyInShopUnit(g.qty,g.unit||'件',g.sub,g.per,shop);
+      if(q!==null)total+=q;
+    });
+  });
+  return Math.round(total*100000000)/100000000;
+}
+function buyCatalog(){
+  var cat=[];try{cat=JSON.parse(localStorage.getItem(SB_CATALOG_KEY)||'[]');}catch(e){}
+  return (Array.isArray(cat)?cat:[]).filter(function(x){return x&&x.name&&x.qty!==null&&x.qty!==undefined;})
+    .sort(function(a,b){var ca=/^[一-鿿]/.test(a.name)?0:1,cb=/^[一-鿿]/.test(b.name)?0:1;return ca-cb||String(a.name).localeCompare(String(b.name),'zh-HK');});
+}
+function buyAdd(){
+  var sel=document.getElementById('buyPick');if(!sel||sel.value==='')return;
+  var cat=buyCatalog(),item=cat[num(sel.value)];if(!item)return;
+  var big=int((document.getElementById('buyBig')||{}).value),small=int((document.getElementById('buySmall')||{}).value);
+  var per=num(item.per)||1,hasSub=item.sub&&per>1;
+  var qty=hasSub?big+small/per:big;
+  if(qty<=0){alert('請入數量');return;}
+  var a=shopAvailability(item.name);
+  var inCart=0;BUY_CART.forEach(function(g){if(g.name===item.name)inCart+=num(g.qty);});
+  if(a&&qty+inCart>a.avail+0.0001){alert('存貨唔夠：'+item.name+' 剩餘可用 '+qtyText(a.avail,a.shop));return;}
+  var ex=null;BUY_CART.forEach(function(g){if(g.name===item.name)ex=g;});
+  if(ex)ex.qty=Math.round((num(ex.qty)+qty)*100000000)/100000000;
+  else BUY_CART.push({name:item.name,qty:qty,unit:item.unit||'件',sub:item.sub||'',per:per,cost:num(item.cost)});
+  renderBuy();
+}
+function buyDel(i){BUY_CART.splice(i,1);renderBuy();}
+function buyTotal(items){return Math.round((items||[]).reduce(function(t,g){return t+num(g.qty)*num(g.cost);},0)*100)/100;}
+function buySubmit(){
+  var host=myHostName();
+  if(!host){alert('請先喺①撳自己個名認領，系統先知你係邊位同事');return;}
+  if(!BUY_CART.length){alert('請先揀貨品');return;}
+  var total=buyTotal(BUY_CART);
+  var lines=BUY_CART.map(function(g){return '・'+g.name+' '+qtyText(g.qty,g)+' × '+money(g.cost)+' = '+money(num(g.qty)*num(g.cost));}).join('\n');
+  showConfirmModal('確認買貨？\n\n'+host+'（成本價）\n'+lines+'\n\n合計 '+money(total)+'\n\n提交後生成買貨單，記得上傳付款證明；管理員確認後先扣庫存。',function(){
+    var rec={id:uid(),host:host,email:myAccountEmail(),date:today(),
+      items:BUY_CART.map(function(g){return {name:g.name,qty:g.qty,unit:g.unit,sub:g.sub,per:g.per,cost:g.cost};}),
+      total:total,proof:'',proofAt:'',createdAt:new Date().toISOString()};
+    var list=myPurchases();list.push(rec);saveMyPurchases(list);
+    BUY_CART=[];
+    if(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email))collectPurchases([]);
+    renderBuy();showToast('已生成買貨單，記得上傳付款證明');
+    printBuySlip(rec.id);
+  });
+}
+function buyProof(input,id){
+  var f=input&&input.files&&input.files[0];if(!f)return;
+  var img=new Image(),url=URL.createObjectURL(f);
+  img.onload=function(){
+    try{
+      var max=900,sc=Math.min(1,max/Math.max(img.width,img.height));
+      var cv=document.createElement('canvas');
+      cv.width=Math.max(1,Math.round(img.width*sc));cv.height=Math.max(1,Math.round(img.height*sc));
+      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+      var data=cv.toDataURL('image/jpeg',0.72);
+      var list=myPurchases(),found=false;
+      list.forEach(function(r){if(r.id===id){r.proof=data;r.proofAt=new Date().toISOString();found=true;}});
+      if(found){saveMyPurchases(list);if(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email))collectPurchases([]);
+        renderBuy();showToast('付款證明已上傳 ✓');}
+    }catch(e){alert('上傳失敗，請再試');}
+    URL.revokeObjectURL(url);
+  };
+  img.onerror=function(){alert('讀唔到張相，請再揀');URL.revokeObjectURL(url);};
+  img.src=url;
+}
+function buyCancel(id){
+  var rec=null;allPurchases().forEach(function(r){if(r.id===id)rec=r;});
+  if(!rec)return;
+  var admin=SB_AUTH&&sbIsAdmin(SB_AUTH.user.email);
+  if(buyStatusOf(rec)==='confirmed'&&!admin){alert('管理員已確認扣庫存，要取消請搵管理員');return;}
+  var wasConfirmed=buyStatusOf(rec)==='confirmed';
+  showConfirmModal('取消呢張買貨單？\n\n'+rec.host+' 合計 '+money(rec.total)+(wasConfirmed?'\n（已扣庫存，取消會加返入庫存）':''),function(){
+    if(admin){
+      var st=purchaseStatus();st[id]={status:'cancelled',by:SB_AUTH.user.email,at:new Date().toISOString()};
+      localStorage.setItem(SB_BUY_STATUS_KEY,JSON.stringify(st));
+      if(wasConfirmed)buyRestoreStock(rec);
+      sbPushShopStock(true);
+    }
+    var list=myPurchases(),changed=false;
+    list.forEach(function(r){if(r.id===id){r.cancelled=true;changed=true;}});
+    if(changed)saveMyPurchases(list);
+    if(admin)collectPurchases([]);
+    renderBuy();showToast('已取消買貨單');
+  });
+}
+function buyRestoreStock(rec){
+  var shop=shopStockList();
+  (rec.items||[]).forEach(function(g){
+    var ex=findShopItem(shop,g);
+    if(!ex){ex={id:uid(),name:g.name,qty:0,unit:g.unit,cost:g.cost,sub:g.sub,per:g.per};shop.push(ex);}
+    var nm=deductNorm({name:g.name,unit:g.unit,sub:g.sub,per:g.per,cost:g.cost,net:num(g.qty),taken:num(g.qty),ret:0},ex);
+    ex.qty=Math.round((num(ex.qty)+nm.net)*100000000)/100000000;
+  });
+  saveShopStock(shop);
+}
+function buyConfirm(id){
+  if(!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email)))return;
+  var rec=null;allPurchases().forEach(function(r){if(r.id===id)rec=r;});
+  if(!rec||buyStatusOf(rec)!=='pending')return;
+  var lines=(rec.items||[]).map(function(g){return '・'+g.name+' '+qtyText(g.qty,g);}).join('\n');
+  showConfirmModal('確認買貨並扣庫存？\n\n'+rec.host+' 合計 '+money(rec.total)+'\n'+lines+'\n\n付款證明：'+(rec.proof?'已上傳 ✓':'未上傳 ⚠️'),function(){
+    var shop=shopStockList(),warn=[];
+    (rec.items||[]).forEach(function(g){
+      var ex=findShopItem(shop,g);
+      if(!ex){ex={id:uid(),name:g.name,qty:0,unit:g.unit,cost:g.cost,sub:g.sub,per:g.per};shop.push(ex);}
+      var nm=deductNorm({name:g.name,unit:g.unit,sub:g.sub,per:g.per,cost:g.cost,net:num(g.qty),taken:num(g.qty),ret:0},ex);
+      ex.qty=Math.round((num(ex.qty)-nm.net)*100000000)/100000000;
+      if(ex.qty<0)warn.push(g.name+' 扣完變 '+qtyText(ex.qty,ex));
+    });
+    saveShopStock(shop);
+    var st=purchaseStatus();st[id]={status:'confirmed',by:SB_AUTH.user.email,at:new Date().toISOString()};
+    localStorage.setItem(SB_BUY_STATUS_KEY,JSON.stringify(st));
+    sbPushShopStock(true);
+    renderBuy();showToast('已確認，庫存已扣 ✓');
+    if(warn.length)alert('⚠️ 庫存不足：\n'+warn.join('\n'));
+  });
+}
+function printBuySlip(id){
+  var rec=null;allPurchases().forEach(function(r){if(r.id===id)rec=r;});
+  if(!rec)return;
+  var rows=(rec.items||[]).map(function(g){
+    return '<tr><td>'+esc(g.name)+'</td><td style="text-align:right">'+esc(qtyText(g.qty,g))+'</td>'
+      +'<td style="text-align:right;padding-right:14px">'+money(g.cost)+'</td>'
+      +'<td style="text-align:right"><b>'+money(num(g.qty)*num(g.cost))+'</b></td></tr>';}).join('');
+  var st=buyStatusOf(rec);
+  $('#printSheet').innerHTML='<div class="pwrap">'
+    +'<h3>Midas Studio　同事買貨單（成本價）</h3>'
+    +'<div class="ph"><b>同事：'+esc(rec.host)+'</b>　｜　<b>日期：'+esc(rec.date||'')+'</b>　｜　單號：'+esc(rec.id)+'　｜　狀態：'+(st==='confirmed'?'管理員已確認':st==='cancelled'?'已取消':'待管理員確認')+'</div>'
+    +'<div style="border-top:2px solid #6b46c1;margin:0 0 8px"></div>'
+    +'<table><tr><th>貨品</th><th style="text-align:right">數量</th><th style="text-align:right;padding-right:14px">成本價</th><th style="text-align:right">小計</th></tr>'
+    +rows+'</table>'
+    +'<div class="ptot big"><span>合計</span><span>'+money(rec.total)+'</span></div>'
+    +'<div class="sign"><span>同事簽署：______________</span><span>公司確認：______________</span></div>'
+    +'</div>';
+  setTimeout(function(){window.print();},80);
+}
+function renderBuy(){
+  var el=document.getElementById('buyBody');if(!el)return;
+  var admin=!!(SB_AUTH&&sbIsAdmin(SB_AUTH.user.email));
+  var host=myHostName(),cat=buyCatalog();
+  var opts='<option value="">— 揀公司貨品（成本價）—</option>'+cat.map(function(x,i){
+    var a=shopAvailability(x.name);
+    return '<option value="'+i+'">'+esc(x.name)+'（成本 '+money(x.cost)+'/'+esc(x.unit||'件')+(a?' · 剩餘可用 '+qtyText(a.avail,a.shop):'')+'）</option>';
+  }).join('');
+  var cartRows=BUY_CART.map(function(g,i){
+    return '<tr><td><b>'+esc(g.name)+'</b></td><td class="n">'+esc(qtyText(g.qty,g))+'</td>'
+      +'<td class="n">'+money(g.cost)+'</td><td class="n"><b>'+money(num(g.qty)*num(g.cost))+'</b></td>'
+      +'<td style="width:44px"><button class="btn ghost sm" onclick="buyDel('+i+')">刪</button></td></tr>';
+  }).join('');
+  var list=allPurchases();
+  var recRows=list.map(function(r){
+    var st=buyStatusOf(r);
+    var stHtml=st==='confirmed'?'<span style="color:#15803d;font-weight:700">已確認 · 已扣庫存</span>'
+      :st==='cancelled'?'<span style="color:#888;font-weight:700">已取消</span>'
+      :'<span style="color:#c0392b;font-weight:700">待管理員確認</span>';
+    var items=(r.items||[]).map(function(g){return esc(g.name)+' '+esc(qtyText(g.qty,g));}).join('、');
+    var mine=normName(r.email||'')===normName(myAccountEmail());
+    var proofHtml=r.proof
+      ?'<div style="margin-top:6px"><img src="'+r.proof+'" style="max-width:220px;border-radius:8px;border:1px solid #ddd" alt="付款證明"><div class="mini">付款證明已上傳 ✓</div></div>'
+      :'<div class="mini" style="color:#c0392b">未上傳付款證明</div>';
+    var btns='<button class="btn line sm" onclick="printBuySlip(\''+r.id+'\')">🖨 買貨單</button> ';
+    if(mine&&st!=='cancelled')btns+='<label class="btn line sm" style="display:inline-block;cursor:pointer">📷 '+(r.proof?'換付款證明':'上傳付款證明')
+      +'<input type="file" accept="image/*" style="display:none" onchange="buyProof(this,\''+r.id+'\')"></label> ';
+    if(admin&&st==='pending')btns+='<button class="btn gold sm" onclick="buyConfirm(\''+r.id+'\')">✓ 確認扣庫存</button> ';
+    if(st!=='cancelled'&&(mine||admin))btns+='<button class="btn ghost sm" onclick="buyCancel(\''+r.id+'\')">取消</button>';
+    return '<div style="border-top:1px solid #eee;padding:10px 0">'
+      +'<b>'+esc(r.host||'')+'</b> <span class="mini">'+esc(r.date||'')+' · 單號 '+esc(r.id)+'</span> '+stHtml
+      +'<div class="mini" style="margin:2px 0">'+items+'</div>'
+      +'<div>合計 <b>'+money(r.total)+'</b></div>'+proofHtml
+      +'<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">'+btns+'</div></div>';
+  }).join('');
+  el.innerHTML='<div class="card"><h2>🛒 同事買貨 <span class="pill">成本價</span></h2>'
+    +'<p class="hint" style="margin-top:0">同事用成本價買公司貨：揀貨 → 生成買貨單俾公司 → 上傳付款證明。管理員確認後先扣庫存。</p>'
+    +(host?'<p class="hint">你係：<b>'+esc(host)+'</b>'+(admin?'（管理員）':'')+'</p>'
+      :'<p class="hint" style="color:#c0392b">未認領身份：請先喺①撳自己個名，之後先買到貨。</p>')
+    +'<div class="row field"><div style="flex:2"><select id="buyPick" onchange="buyPickChange()">'+opts+'</select></div></div>'
+    +'<div class="row field"><div><label id="buyBigLabel">數量</label><input type="number" id="buyBig" min="0" step="1" value="1"></div>'
+    +'<div id="buySmallWrap" style="display:none"><label id="buySmallLabel">包</label><input type="number" id="buySmall" min="0" step="1" value="0"></div>'
+    +'<div style="flex:0 0 auto;align-self:flex-end"><button class="btn" onclick="buyAdd()">＋ 加入</button></div></div>'
+    +(BUY_CART.length?'<table><tr><th>貨品</th><th class="n">數量</th><th class="n">成本價</th><th class="n">小計</th><th></th></tr>'+cartRows+'</table>'
+      +'<div class="tot strong"><span>合計（成本價）</span><b>'+money(buyTotal(BUY_CART))+'</b></div>'
+      +'<button class="btn gold full" style="margin-top:10px" onclick="buySubmit()">✓ 確認買貨，生成買貨單</button>'
+      :'<div class="empty">未揀貨</div>')
+    +'</div>'
+    +'<div class="card"><h2>'+(admin?'全部同事買貨記錄':'我嘅買貨記錄')+' <span class="pill">'+list.length+' 張</span></h2>'
+    +(list.length?recRows:'<div class="empty">未有買貨記錄</div>')
+    +'</div>';
+}
+function buyPickChange(){
+  var sel=document.getElementById('buyPick'),cat=buyCatalog(),item=sel&&sel.value!==''?cat[num(sel.value)]:null;
+  var wrap=document.getElementById('buySmallWrap');
+  if(!item||!wrap)return;
+  var hasSub=item.sub&&num(item.per)>1;
+  wrap.style.display=hasSub?'':'none';
+  document.getElementById('buyBigLabel').textContent=item.unit||'件';
+  if(hasSub)document.getElementById('buySmallLabel').textContent=item.sub+'（1'+(item.unit||'件')+'='+num(item.per)+item.sub+'）';
+}
+
 /* ===== 主播工資結算（管理員，按日結，標記已付）=====
    工資 = 該場主播分成（多主播平分）+ 做助手嘅助手錢；已付記錄存共用行 wagePayments，管理員發佈。 */
 var WAGE={host:'',date:''};
